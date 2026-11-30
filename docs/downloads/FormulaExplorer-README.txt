@@ -1,7 +1,7 @@
 # Formula Explorer
 
 Локальная надстройка для настольного Excel под Windows. C#, .NET Framework 4.8,
-Excel-DNA 1.9, WPF, ClosedXML.Parser и SQLite. Выпуск **1.0** (сборка 0.5.8).
+Excel-DNA 1.9, WPF, ClosedXML.Parser и SQLite. Версия **1.0**.
 Сервера, учётной записи и отправки содержимого книг нет.
 
 Formula Explorer — бесплатная надстройка с открытым исходным кодом.

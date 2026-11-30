@@ -1,0 +1,108 @@
+<!doctype html><html lang="ru"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="theme-color" content="#123d52"><title>Formula Explorer — бесплатная надстройка для Excel с открытым кодом</title>
+<meta name="description" content="Formula Explorer помогает проверить формулы и найти зависимости в настольном Excel. Скачать надстройку для Windows и исходный код под лицензией MIT.">
+<meta property="og:type" content="website"><meta property="og:title" content="Formula Explorer для Excel"><meta property="og:description" content="Локальный разбор формул и поиск зависимостей. Бесплатная надстройка с открытым кодом под лицензией MIT.">
+<link rel="icon" href="favicon.svg" type="image/svg+xml"><link rel="stylesheet" href="styles.css"><script src="app.js" defer></script><script src="pages.js" defer></script></head><body>
+  <a class="skip" href="#main">Перейти к содержимому</a>
+  <header class="site-header">
+    <div class="container header-inner">
+      <a class="brand" href="#" aria-label="Formula Explorer — на главную"><span class="brand-mark" aria-hidden="true">ƒ<span>x</span></span><span>Formula<span class="brand-light">Explorer</span></span></a>
+      <button class="menu-toggle" type="button" aria-expanded="false" aria-controls="navigation" aria-label="Открыть меню"><span></span><span></span></button>
+      <nav id="navigation" aria-label="Основная навигация">
+        <a href="#features">Возможности</a><a href="#shortcuts">Горячие клавиши</a><a href="#installation">Установка</a><a href="#source">Исходники</a>
+      </nav>
+      <a class="button button-small header-download" href="#download">Скачать</a>
+    </div>
+  </header>
+  <main id="main">
+    <section class="hero">
+      <div class="container hero-layout">
+        <div class="hero-copy">
+          <div class="eyebrow"><span class="excel-symbol" aria-hidden="true">X</span> ДЛЯ MICROSOFT EXCEL · WINDOWS</div>
+          <h1>Сложные формулы.<br><em>Понятная логика.</em></h1>
+          <p class="hero-description">Бесплатная надстройка с открытым исходным кодом. Разбирайте формулы, находите зависимые ячейки и проверяйте расчёты прямо в Excel.</p>
+          <div class="hero-actions"><a class="button" href="downloads/FormulaExplorer-0.5.8-Setup.exe" download><svg viewBox="0 0 20 20" aria-hidden="true"><path d="M3 4.5 9 3.7v5.8H3zm7-.9 7-1v6.9h-7zM3 10.5h6v5.8l-6-.8zm7 0h7v6.9l-7-1z" fill="currentColor"/></svg>Скачать для Windows</a><a class="text-link" href="#demo">Посмотреть в действии</a></div>
+          <p class="download-meta">Версия 0.5.8 <span>·</span> 3,1 МБ <span>·</span> Excel x86 и x64</p>
+          <div class="local-note"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" aria-hidden="true"><rect x="6" y="10" width="12" height="10" rx="2"/><path d="M8 10V7a4 4 0 0 1 8 0v3m-4 4v2"/></svg><span>Ваши книги остаются на вашем компьютере.</span></div>
+        </div>
+        <div class="demo-wrap" id="demo">
+          <div class="demo-toolbar"><span class="demo-label">ПОСМОТРИТЕ, КАК ЭТО РАБОТАЕТ</span><span class="demo-tag">Интерактивный пример</span></div>
+          <div class="demo-tabs" role="tablist" aria-label="Возможности надстройки">
+            <button id="tab-trace" role="tab" aria-selected="true" aria-controls="demo-panel" data-mode="trace" type="button">Разбор формул</button>
+            <button id="tab-dependents" role="tab" aria-selected="false" aria-controls="demo-panel" tabindex="-1" data-mode="dependents" type="button">Зависимости</button>
+            <button id="tab-map" role="tab" aria-selected="false" aria-controls="demo-panel" tabindex="-1" data-mode="map" type="button">Карта формул</button>
+          </div>
+          <div id="demo-panel" class="excel-window" role="tabpanel" aria-labelledby="tab-trace" tabindex="0">
+            <div class="excel-title"><span><span class="mini-excel">X</span> Финансовая модель.xlsx</span><span class="window-dots" aria-hidden="true">— &nbsp; □ &nbsp; ×</span></div>
+            <div class="excel-ribbon"><span>Главная</span><span>Вставка</span><span>Формулы</span><strong>Formula Explorer</strong></div>
+            <div class="formula-bar"><span id="cell-address">D7</span><i>ƒx</i><code id="formula-text">=D5-D6</code></div>
+            <div class="sheet-scroll"><table class="sheet" aria-label="Демонстрационная финансовая модель"><thead><tr><th></th><th>A</th><th>B</th><th>C</th><th>D</th></tr></thead><tbody>
+              <tr><th>1</th><td></td><td></td><td></td><td></td></tr>
+              <tr><th>2</th><td class="sheet-heading">Операционная модель</td><td></td><td></td><td></td></tr>
+              <tr><th>3</th><td>Показатель, ₽</td><td>Январь</td><td>Февраль</td><td>Март</td></tr>
+              <tr><th>4</th><td>Объём продаж, шт.</td><td data-kind="input">120</td><td data-kind="input">145</td><td data-kind="input">160</td></tr>
+              <tr><th>5</th><td>Выручка</td><td data-kind="formula">240 000</td><td data-kind="formula">290 000</td><td id="cell-d5" data-kind="formula">320 000</td></tr>
+              <tr><th>6</th><td>Расходы</td><td data-kind="input">180 000</td><td data-kind="input">210 000</td><td id="cell-d6" data-kind="input">224 000</td></tr>
+              <tr class="profit-row"><th>7</th><td>Операционная прибыль</td><td data-kind="formula">60 000</td><td data-kind="formula">80 000</td><td id="cell-d7" class="source-cell" data-kind="formula">96 000</td></tr>
+              <tr><th>8</th><td>Рентабельность</td><td data-kind="formula">25,0%</td><td data-kind="formula">27,6%</td><td id="cell-d8" data-kind="formula">30,0%</td></tr>
+              <tr><th>9</th><td></td><td></td><td></td><td></td></tr>
+            </tbody></table></div>
+            <div class="trace-panel" id="trace-panel"><div class="trace-title"><span class="mini-brand">ƒx</span><strong id="trace-title">Источники формулы</strong><span class="trace-location" id="trace-location">Модель!D7</span></div><div class="trace-columns"><span>Элемент</span><span>Значение</span><span>Ячейка</span></div><div id="trace-tree"></div><div class="trace-footer" id="trace-footer">Выберите строку, чтобы подсветить ячейку</div></div>
+            <div id="map-legend" class="map-legend" hidden><strong>Структура листа — в цвете</strong><p>Найдите исходные данные среди расчётов.</p><div><span class="legend-square formula-color"></span>Формулы <span class="legend-square input-color"></span>Числа <span class="legend-square text-color"></span>Текст</div><small>Упрощённый пример палитры. Полная легенда — в надстройке.</small></div>
+            <div class="sheet-bottom"><span class="sheet-tab">Модель</span><span>Готово</span><span>100%</span></div>
+          </div>
+          <p class="demo-caption" id="demo-caption" aria-live="polite">От результата к исходным данным — по одному уровню за раз.</p>
+        </div>
+      </div>
+    </section>
+    <div class="benefit-strip"><div class="container benefit-inner"><span><b>Прямо в Excel</b> привычная рабочая среда</span><span><b>Полностью локально</b> без отправки книг на сервер</span><span><b>Без аккаунта</b> установите и начинайте</span></div></div>
+
+    <section id="features" class="section container">
+      <div class="section-heading"><div><span class="eyebrow">ОТ ЯЧЕЙКИ К ЦЕЛОЙ МОДЕЛИ</span><h2>Меньше поисков.<br>Больше понимания.</h2></div><p>Когда нужно проверить чужую модель,<br class="desktop-break"> разобраться в своей или найти<br class="desktop-break"> источник неожиданного результата.</p></div>
+      <div class="features-grid">
+        <article class="feature"><div class="feature-top"><span class="feature-icon" aria-hidden="true">ƒx</span><kbd>Ctrl + Tab</kbd></div><h3>Разложите формулу по шагам</h3><p>Выражения, функции, аргументы и ссылки — в одном дереве. Раскрывайте нужную ветвь, смотрите значения и переходите к исходным ячейкам.</p><div class="mini-expression"><code><span>IF</span>(B4 &gt; 0; <b>C4 / B4</b>; 0)</code><span class="expression-note">Видно, какая ветвь участвует в расчёте</span></div></article>
+        <article class="feature"><div class="feature-top"><svg class="feature-icon line-icon" viewBox="0 0 32 32" fill="none" stroke="currentColor" stroke-width="1.6" aria-hidden="true"><rect x="2" y="11" width="8" height="10" rx="2"/><rect x="22" y="2" width="8" height="8" rx="2"/><rect x="22" y="22" width="8" height="8" rx="2"/><path d="M10 16h6V6h6M16 16v10h6"/></svg><kbd>Ctrl + Shift + Tab</kbd></div><h3>Узнайте, на что влияет ячейка</h3><p>Проследите зависимые расчёты на других листах и в открытых книгах этого экземпляра Excel. Раскрывайте связи дальше по цепочке.</p><div class="dependency-flow"><span class="cell-pill">Ставка!B4</span><span class="flow-line" aria-hidden="true"></span><span class="cell-pill">Расчёт!D12</span><span class="flow-line" aria-hidden="true"></span><span class="cell-pill">Итоги!C8</span></div></article>
+        <article class="feature"><div class="feature-top"><svg class="feature-icon line-icon" viewBox="0 0 32 32" fill="none" stroke="currentColor" stroke-width="1.6" aria-hidden="true"><rect x="3" y="3" width="26" height="26" rx="3"/><path d="M3 12h26M3 21h26M12 3v26M21 3v26"/><rect x="13" y="13" width="7" height="7" fill="#e98c50" stroke="none"/></svg><kbd>Ctrl + Shift + M</kbd></div><h3>Увидьте структуру листа</h3><p>Временная цветовая карта помогает отличить формулы от данных, заметить уникальные расчёты, межлистовые и внешние ссылки.</p><div class="map-sample" aria-label="Пример цветовой карты формул"><div class="map-cells" aria-hidden="true"><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i></div><span>Один взгляд —<br>и логика листа видна.</span></div></article>
+        <article class="feature"><div class="feature-top"><svg class="feature-icon line-icon" viewBox="0 0 32 32" fill="none" stroke="currentColor" stroke-width="1.6" aria-hidden="true"><rect x="9" y="9" width="20" height="20" rx="3"/><path d="M22 9V6a3 3 0 0 0-3-3H6a3 3 0 0 0-3 3v13a3 3 0 0 0 3 3h3m5-6h10m-10 5h10"/></svg><kbd>Ctrl + Alt + F</kbd></div><h3>Копируйте формулы точно</h3><p>Переносите формулы без смещения ссылок. Значения и пустые ячейки тоже копируются, а оформление диапазона назначения сохраняется.</p><div class="paste-sample"><span><small>В ячейке A1</small><code>=B1</code></span><span class="paste-equals" aria-hidden="true">=</span><span><small>После вставки в D1</small><code>=B1</code></span><b>Ссылка сохранена</b></div></article>
+      </div>
+    </section>
+
+    <section class="workflow-section"><div class="container workflow-layout"><div><span class="eyebrow">НЕ ТЕРЯЙТЕ КОНТЕКСТ</span><h2>Исследуйте глубже.<br>Возвращайтесь легко.</h2><p>Откройте дерево связей, пройдите к нужной ячейке и вернитесь к работе с моделью. Навигация — с клавиатуры.</p></div><div class="navigation-guide"><div><kbd>↑</kbd><kbd>↓</kbd><span>Перемещение по строкам дерева</span></div><div><kbd>→</kbd><kbd>←</kbd><span>Раскрытие и сворачивание ветвей</span></div><div><kbd>Esc</kbd><span>Вернуться к исходной ячейке и прокрутке</span></div><div><kbd>Enter</kbd><span>Остаться в найденной ячейке</span></div></div></div></section>
+
+    <section id="shortcuts" class="section container shortcuts-section"><div class="section-heading"><div><span class="eyebrow">ПРИВЫЧНЫЙ РИТМ РАБОТЫ</span><h2>Нужная команда.<br>Одно сочетание.</h2></div><p>Все сочетания можно изменить<br class="desktop-break"> на вкладке Formula Explorer.<br class="desktop-break"> Работают и в русской раскладке.</p></div><div class="shortcut-table-wrap"><table class="shortcut-table"><thead><tr><th scope="col">Команда</th><th scope="col">Что делает</th><th scope="col">По умолчанию</th></tr></thead><tbody><tr><th scope="row">Зависимые ячейки</th><td>Показывает, где используется выбранная ячейка</td><td><kbd>Ctrl + Shift + Tab</kbd></td></tr><tr><th scope="row">Источники формулы</th><td>Раскрывает логику расчёта и исходные ссылки</td><td><kbd>Ctrl + Tab</kbd></td></tr><tr><th scope="row">Карта формул</th><td>Включает и выключает цветовую карту листа</td><td><kbd>Ctrl + Shift + M</kbd></td></tr><tr><th scope="row">Точная вставка</th><td>Вставляет скопированные формулы без сдвига ссылок</td><td><kbd>Ctrl + Alt + F</kbd></td></tr><tr><th scope="row">Формат чисел</th><td>Разряды тысяч, отрицательные в скобках, ноль — тире</td><td><kbd>Ctrl + Alt + 1</kbd></td></tr><tr><th scope="row">Автоширина столбцов</th><td>Подбирает ширину столбцов по содержимому выделения</td><td><kbd>Ctrl + Shift + W</kbd></td></tr></tbody></table></div></section>
+
+    <section id="download" class="download-section"><div class="container download-layout">
+      <div class="download-copy"><h2>Скачать<br>Formula Explorer</h2>
+        <p>Официальный выпуск 0.5.8 для настольного Excel под Windows. Надстройка работает локально и устанавливается для текущего пользователя.</p>
+        <p>В этой версии в надстройку встроены описания интерфейсов Excel. Для работы используется Excel, установленный на вашем компьютере.</p>
+        <div class="requirements"><span>Windows</span><span>Настольный Excel 2016+</span><span>.NET Framework 4.8</span></div>
+      </div>
+      <div class="download-card"><div class="release-heading"><span class="release-icon" aria-hidden="true">ƒx</span><div><h3>Formula Explorer</h3><span>Версия 0.5.8 · Excel x86 / x64</span></div></div>
+        <a class="button button-full" href="downloads/FormulaExplorer-0.5.8-Setup.exe" download>Скачать установщик <span>3,1 МБ</span></a>
+        <p>Установщик определит разрядность Excel.</p>
+        <div class="alternative-download"><a href="downloads/FormulaExplorer-0.5.8-portable.zip" download>Переносная версия</a><span>ZIP · 3,1 МБ</span></div>
+        <div class="download-details"><a href="downloads/SHA256SUMS.txt">Контрольные суммы SHA-256</a><a href="#installation">Как установить</a></div>
+        <small>Сборка без коммерческой цифровой подписи. При установке Windows может показать предупреждение.</small>
+        <details class="old-release"><summary>Предыдущая версия 0.5.7</summary><p><a href="https://formula-explorer-excel.soslan-fidarov.chatgpt.site/downloads/FormulaExplorer-0.5.7-Setup.exe" download>Установщик 0.5.7</a> · <a href="https://formula-explorer-excel.soslan-fidarov.chatgpt.site/downloads/FormulaExplorer-0.5.7-portable.zip" download>ZIP 0.5.7</a></p><p>Файлы хранятся в прежнем архиве проекта. Эта версия содержит библиотеку Microsoft Office Interop. <a href="downloads/SHA256SUMS-0.5.7.txt">SHA-256 версии 0.5.7</a></p></details>
+      </div></div></section>
+    <section id="source" class="section container source-section">
+      <div><h2>Открытый исходный код</h2><p>Код Formula Explorer опубликован под лицензией MIT. Вы можете использовать надстройку в компании, менять её и распространять свои версии, сохраняя текст лицензии и уведомление об авторских правах.</p><p>Библиотеки поставляются на условиях их авторов. Для работы надстройки требуется отдельно лицензированный Microsoft Excel.</p></div>
+      <div class="source-links"><a class="button" href="downloads/FormulaExplorer-0.5.8-source.zip" download>Скачать исходники 0.5.8</a>
+      <a class="text-link" data-repository hidden>Репозиторий на GitHub</a>
+      <a class="text-link" href="downloads/LICENSE.txt">Лицензия MIT</a><a class="text-link" href="downloads/THIRD-PARTY-NOTICES.txt">Лицензии сторонних компонентов</a></div>
+    </section>
+
+    <section id="installation" class="section container"><div class="section-heading installation-heading"><div><span class="eyebrow">БЫСТРЫЙ СТАРТ</span><h2>Три шага — и вы в Excel.</h2></div></div><ol class="install-steps"><li><div class="step-icon" aria-hidden="true"><svg viewBox="0 0 32 32" fill="none" stroke="currentColor" stroke-width="1.6"><rect x="4" y="5" width="24" height="22" rx="3"/><path d="M4 11h24m-10 5 6 6m0-6-6 6"/></svg></div><h3>Закройте Excel</h3><p>Сохраните открытые книги и закройте все окна Excel перед установкой или обновлением.</p></li><li><div class="step-icon" aria-hidden="true"><svg viewBox="0 0 32 32" fill="none" stroke="currentColor" stroke-width="1.6"><rect x="5" y="4" width="22" height="24" rx="3"/><path d="M11 16h10m-5-5v10"/></svg></div><h3>Запустите установщик</h3><p>Откройте скачанный EXE и нажмите «Установить». Надстройка подключится для текущего пользователя.</p></li><li><div class="step-icon" aria-hidden="true"><svg viewBox="0 0 32 32" fill="none" stroke="currentColor" stroke-width="1.6"><rect x="4" y="5" width="24" height="22" rx="3"/><path d="M4 11h24m-17 8 4 4 8-8"/></svg></div><h3>Откройте Excel</h3><p>На ленте появится вкладка Formula Explorer. Выберите ячейку с формулой и нажмите Ctrl + Tab.</p></li></ol><details class="portable-guide"><summary>Как подключить portable-версию вручную</summary><div><p>Распакуйте <strong>весь архив</strong> в постоянную папку, сохранив вложенные папки, включая <code>runtimes</code>. В Excel откройте: <strong>Файл → Параметры → Надстройки → Управление: Надстройки Excel → Перейти → Обзор</strong>.</p><p>Для Excel x64 выберите <code>FormulaExplorer-AddIn64.xll</code>, для x86 — <code>FormulaExplorer-AddIn.xll</code>. Не подключайте обе сборки одновременно. Требуется установленный .NET Framework 4.8.</p></div></details></section>
+
+    <section id="faq" class="faq-section"><div class="container faq-layout"><div><span class="eyebrow">ПОЛЕЗНО ЗНАТЬ</span><h2>Перед началом<br>работы.</h2><p>Совместимость, данные<br>и особенности версии.</p><a class="text-link" href="downloads/FormulaExplorer-README.txt" download>Полная документация</a></div><div class="faq-list">
+      <details><summary>С какими версиями Excel работает надстройка?</summary><p>Целевая платформа — настольный Excel 2016 и новее, включая Microsoft 365, под Windows, в разрядности x86 или x64. Проверки выполнены на Excel 2021 x64; остальные версии требуют отдельных испытаний. Excel для Mac и Excel Online не поддерживаются. Требуется .NET Framework 4.8.</p></details>
+      <details><summary>Отправляются ли мои книги на сервер?</summary><p>Нет. Надстройка работает локально, не требует аккаунта и не отправляет содержимое книг на сервер. В профиле пользователя Windows сохраняются настройки. Индекс связей строится по запросу и хранится в оперативной памяти.</p></details>
+      <details><summary>Меняет ли подсветка формулы и оформление?</summary><p>Формулы не меняются. Подсветка и карта используют временные заливки Excel; исходное оформление восстанавливается при их отключении. Перед обычным сохранением временные цвета снимаются. Перед структурными изменениями листа, SaveCopyAs или макросами с отключёнными событиями выключите карту и закройте окно разбора. Нативное форматирование может сбросить историю Undo Excel; условное форматирование может перекрывать подсветку.</p></details>
+      <details><summary>Можно ли анализировать связи между книгами?</summary><p>Да, между книгами, открытыми в одном экземпляре Excel. Закрытые внешние книги надстройка не читает: в дереве будет показана причина недоступности. Если индекс ещё строится или анализ частичный, результат помечается соответствующим статусом.</p></details>
+      <details><summary>Как обновить или удалить Formula Explorer?</summary><p>Закройте Excel и повторно запустите установщик: кнопка «Установить» обновляет надстройку. Для удаления используйте кнопку «Удалить» или список приложений Windows. Пользовательские настройки сохраняются.</p></details>
+      <details><summary>Что делать, если Windows или Excel блокирует установку?</summary><p>Эта сборка не имеет коммерческой цифровой подписи. Сверьте SHA-256 скачанного файла с опубликованной контрольной суммой. В корпоративной среде обратитесь к администратору: установщик не изменяет Trust Center и политики безопасности Windows.</p></details>
+      <details><summary>Какие ограничения есть у текущей версии?</summary><p>Пользовательские функции (UDF) и внутреннее исполнение LET/LAMBDA не запускаются повторно; доступны их явные ссылки и сохранённые значения ячеек. Большие результаты выдаются порциями. Для защищённых листов подсветке необходимо разрешение форматирования. Подробности приведены в документации к пакету.</p></details>
+    </div></div></section>
+  </main>
+  <footer><div class="container footer-top"><a class="brand" href="#"><span class="brand-mark" aria-hidden="true">ƒ<span>x</span></span><span>Formula<span class="brand-light">Explorer</span></span></a><p>Понятная логика ваших таблиц.</p><a href="#download">Скачать надстройку</a></div><div class="container footer-bottom"><span>Formula Explorer · 2026</span><span>Независимая надстройка. Microsoft Excel — товарный знак Microsoft.</span><a href="downloads/THIRD-PARTY-NOTICES.txt" download>Компоненты и лицензии</a><a href="privacy.html">О статистике сайта</a></div></footer>
+</body></html>

@@ -1,0 +1,36 @@
+﻿<customUI xmlns="http://schemas.microsoft.com/office/2009/07/customui" onLoad="OnLoad">
+  <commands>
+    <command idMso="Copy" onAction="OnCopy" />
+    <command idMso="FileSave" onAction="OnSaveCommand" />
+    <command idMso="FileSaveAs" onAction="OnSaveCommand" />
+  </commands>
+  <ribbon><tabs><tab id="FormulaExplorer" label="Formula Explorer" keytip="FX">
+    <group id="Trace" label="Связи формул">
+      <button id="Precedents" label="Разбор формулы" getImage="GetCommandImage" size="large" keytip="P" onAction="OnCommand" getScreentip="GetTip" getSupertip="GetDescription" />
+      <button id="Dependents" label="Зависимые ячейки" getImage="GetCommandImage" size="large" keytip="D" onAction="OnCommand" getScreentip="GetTip" getSupertip="GetDescription" />
+    </group>
+    <group id="Paste" label="Точная вставка">
+      <button id="ExactPaste" label="Вставить формулы" getImage="GetCommandImage" size="large" keytip="V" onAction="OnCommand" getScreentip="GetTip" getSupertip="GetDescription" />
+    </group>
+    <group id="Format" label="Оформление">
+      <button id="NumberFormat" label="Формат чисел" getImage="GetCommandImage" keytip="N" onAction="OnCommand" getScreentip="GetTip" getSupertip="GetDescription" />
+      <button id="AutoFitColumns" label="Автоширина столбцов" getImage="GetCommandImage" keytip="W" onAction="OnCommand" getScreentip="GetTip" getSupertip="GetDescription" />
+    </group>
+    <group id="Map" label="Карта формул">
+      <toggleButton id="FormulaMap" label="Formula Map" getImage="GetCommandImage" size="large" keytip="M" onAction="OnToggleMap" getPressed="GetMapPressed" getScreentip="GetTip" getSupertip="GetDescription" />
+      <button id="Legend" label="Цвета карты" getImage="GetCommandImage" keytip="L" onAction="OnCommand" getScreentip="GetTip" getSupertip="GetDescription" />
+    </group>
+    <group id="Settings" label="Настройки">
+      <button id="Shortcuts" label="Сочетания клавиш" getImage="GetCommandImage" keytip="K" onAction="OnCommand" getScreentip="GetTip" getSupertip="GetDescription" />
+      <menu id="SearchTools" label="Поиск и память" getImage="GetCommandImage" keytip="S" getSupertip="GetDescription">
+        <button id="IndexStatus" getLabel="GetIndexStatus" enabled="false" />
+        <menuSeparator id="SearchSeparator" />
+        <button id="Refresh" label="Обновить поиск" imageMso="RefreshAll" onAction="OnCommand" getScreentip="GetTip" getSupertip="GetDescription" />
+        <button id="CancelIndex" label="Приостановить поиск" imageMso="CancelRequest" onAction="OnCommand" getEnabled="GetEnabled" />
+        <button id="ResumeIndex" label="Продолжить поиск" imageMso="Refresh" onAction="OnCommand" getEnabled="GetEnabled" />
+        <menuSeparator id="MemorySeparator" />
+        <button id="ClearMemory" label="Очистить память" imageMso="Clear" onAction="OnCommand" getScreentip="GetTip" getSupertip="GetDescription" />
+      </menu>
+    </group>
+  </tab></tabs></ribbon>
+</customUI>

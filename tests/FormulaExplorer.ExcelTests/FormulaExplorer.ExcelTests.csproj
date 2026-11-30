@@ -1,0 +1,13 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup><TargetFramework>net48</TargetFramework><OutputType>WinExe</OutputType><UseWindowsForms>true</UseWindowsForms><UseWPF>true</UseWPF></PropertyGroup>
+  <ItemGroup>
+    <Compile Include="../../src/FormulaExplorer.Core/CriteriaMatcher.cs" Link="CriteriaMatcher.cs" />
+    <Compile Include="../../src/FormulaExplorer.Core/ExcelValue.cs" Link="ExcelValue.cs" />
+    <Compile Include="../../src/FormulaExplorer.Core/FunctionCatalog.cs" Link="FunctionCatalog.cs" />
+    <Reference Include="Microsoft.CSharp" />
+    <Reference Include="ExcelDna.Integration"><HintPath>../../.packages/exceldna.integration/1.9.0/lib/net462/ExcelDna.Integration.dll</HintPath></Reference>
+    <Reference Include="System.IO.Compression" />
+    <Reference Include="System.IO.Compression.FileSystem" />
+    <Reference Include="System.Xml.Linq" />
+  </ItemGroup>
+</Project>

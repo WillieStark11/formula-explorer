@@ -1,0 +1,8 @@
+**/bin/
+**/obj/
+.packages/
+.dotnet/
+artifacts/
+*.user
+*.suo
+TestResults/

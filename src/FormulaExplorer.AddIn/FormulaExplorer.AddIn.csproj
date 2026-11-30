@@ -1,0 +1,21 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <TargetFramework>net48</TargetFramework>
+    <UseWPF>true</UseWPF>
+    <UseWindowsForms>true</UseWindowsForms>
+    <AssemblyName>FormulaExplorer</AssemblyName>
+    <ExcelAddInFileName>FormulaExplorer-AddIn</ExcelAddInFileName>
+    <ExcelAddInName>Formula Explorer</ExcelAddInName>
+    <ExcelDnaCreate32BitAddIn>true</ExcelDnaCreate32BitAddIn>
+    <ExcelDnaCreate64BitAddIn>true</ExcelDnaCreate64BitAddIn>
+    <ExcelDnaPackCompressResources>false</ExcelDnaPackCompressResources>
+    <ExcelDnaPackNativeLibraryDependencies>true</ExcelDnaPackNativeLibraryDependencies>
+    <ExcelDnaPackManagedDependencies>true</ExcelDnaPackManagedDependencies>
+  </PropertyGroup>
+  <ItemGroup>
+    <ProjectReference Include="../FormulaExplorer.Core/FormulaExplorer.Core.csproj" />
+    <PackageReference Include="ExcelDna.AddIn" Version="1.9.0" />
+    <Reference Include="Microsoft.CSharp" />
+    <EmbeddedResource Include="Ribbon.xml" />
+  </ItemGroup>
+</Project>

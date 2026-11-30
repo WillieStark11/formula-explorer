@@ -1,0 +1,8 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup><TargetFramework>net48</TargetFramework></PropertyGroup>
+  <ItemGroup>
+    <PackageReference Include="ClosedXML.Parser" Version="2.0.0" />
+    <PackageReference Include="Microsoft.Data.Sqlite" Version="8.0.22" />
+    <Reference Include="System.Runtime.Serialization" />
+  </ItemGroup>
+</Project>

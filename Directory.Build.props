@@ -1,0 +1,24 @@
+<Project>
+  <PropertyGroup>
+    <LangVersion>latest</LangVersion>
+    <Nullable>enable</Nullable>
+    <Deterministic>true</Deterministic>
+    <RestorePackagesPath>$(MSBuildThisFileDirectory).packages</RestorePackagesPath>
+    <EnableNETAnalyzers>true</EnableNETAnalyzers>
+    <AnalysisLevel>latest</AnalysisLevel>
+    <Version>0.5.8</Version>
+    <Company>Formula Explorer</Company>
+    <Copyright>Formula Explorer contributors</Copyright>
+    <ExcelPiaPath Condition="'$(ExcelPiaPath)' == ''">$(SystemRoot)\assembly\GAC_MSIL\Microsoft.Office.Interop.Excel\15.0.0.0__71e9bce111e9429c\Microsoft.Office.Interop.Excel.dll</ExcelPiaPath>
+  </PropertyGroup>
+  <ItemGroup>
+    <PackageReference Include="Microsoft.NETFramework.ReferenceAssemblies" Version="1.0.3" PrivateAssets="all" />
+  </ItemGroup>
+  <ItemGroup Condition="'$(MSBuildProjectName)' == 'FormulaExplorer.AddIn' Or '$(MSBuildProjectName)' == 'FormulaExplorer.ExcelTests'">
+    <Reference Include="Microsoft.Office.Interop.Excel">
+      <HintPath>$(ExcelPiaPath)</HintPath>
+      <EmbedInteropTypes Condition="'$(MSBuildProjectName)' == 'FormulaExplorer.AddIn'">true</EmbedInteropTypes>
+      <Private Condition="'$(MSBuildProjectName)' == 'FormulaExplorer.AddIn'">false</Private>
+    </Reference>
+  </ItemGroup>
+</Project>

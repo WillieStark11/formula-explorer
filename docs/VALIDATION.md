@@ -1,4 +1,4 @@
-# Проверка Formula Explorer 0.5.8
+# Проверка Formula Explorer 1.0
 
 ## 0.5.8 — встроенные типы Excel
 

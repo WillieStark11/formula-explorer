@@ -1,4 +1,4 @@
-﻿param([switch]$SkipTests, [switch]$NoRestore)
+param([switch]$SkipTests, [switch]$NoRestore)
 $ErrorActionPreference='Stop'
 $root=Split-Path $PSScriptRoot -Parent
 $env:DOTNET_CLI_HOME=Join-Path $root '.dotnet'
@@ -31,6 +31,23 @@ try {
     Get-ChildItem -LiteralPath $publish -File | Where-Object {
         $_.Extension -in '.dll','.xll','.dna','.config' -and $_.Name -ne 'Microsoft.Office.Interop.Excel.dll'
     } | Copy-Item -Destination $stage
+    # The release ships loose XLL loaders. Apply the same version resource that
+    # Excel-DNA automatically copies when it packages a single-file add-in.
+    $assets=Get-Content -LiteralPath (Join-Path $root 'src/FormulaExplorer.AddIn/obj/project.assets.json') -Raw | ConvertFrom-Json
+    $dnaPackage=$assets.libraries.PSObject.Properties | Where-Object Name -Like 'ExcelDna.AddIn/*'
+    $taskRuntime=if ($PSVersionTable.PSEdition -eq 'Core') { 'net6.0-windows7.0' } else { 'net462' }
+    $taskPath=Join-Path $root ('.packages/'+$dnaPackage.Value.path+'/tools/'+$taskRuntime+'/ExcelDna.AddIn.Tasks.dll')
+    $resourceUpdater=[Reflection.Assembly]::LoadFrom($taskPath).GetType('ResourceHelper+ResourceUpdater',$true)
+    $addInDll=Join-Path $stage 'FormulaExplorer.dll'
+    $productVersion=[Diagnostics.FileVersionInfo]::GetVersionInfo($addInDll).ProductVersion
+    foreach ($xll in Get-ChildItem -LiteralPath $stage -Filter '*.xll') {
+        $writer=[Activator]::CreateInstance($resourceUpdater,@($xll.FullName,$false,$null))
+        try { $writer.CopyFileVersion($addInDll) } catch { $writer.EndUpdate($true); throw }
+        $writer.EndUpdate()
+        if ([Diagnostics.FileVersionInfo]::GetVersionInfo($xll.FullName).ProductVersion -ne $productVersion) {
+            throw "Incorrect version resource in $($xll.Name)"
+        }
+    }
     foreach($arch in 'x86','x64') {
         $native=Join-Path $root ('.packages/SQLitePCLRaw.lib.e_sqlite3/2.1.6/runtimes/win-'+$arch+'/native/e_sqlite3.dll')
         $destination=Join-Path $stage ('runtimes/win-'+$arch+'/native')
@@ -46,7 +63,6 @@ try {
     foreach($name in 'SECURITY.md','VALIDATION.md','ARIXCEL-COMPARISON.md','REQUIREMENTS.md') {
         Copy-Item -LiteralPath (Join-Path $root ('docs/'+$name)) -Destination $docStage
     }
-    $assets=Get-Content -LiteralPath (Join-Path $root 'src/FormulaExplorer.AddIn/obj/project.assets.json') -Raw | ConvertFrom-Json
     $components=@($assets.libraries.PSObject.Properties | Where-Object {$_.Value.type -eq 'package'} | ForEach-Object {
         $parts=$_.Name.Split('/'); [ordered]@{name=$parts[0];version=$parts[1];nugetContentHash=$_.Value.sha512}
     })

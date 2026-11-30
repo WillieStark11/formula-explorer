@@ -6,6 +6,7 @@
     <AssemblyName>FormulaExplorer</AssemblyName>
     <ExcelAddInFileName>FormulaExplorer-AddIn</ExcelAddInFileName>
     <ExcelAddInName>Formula Explorer</ExcelAddInName>
+    <ExcelAddInUseVersionAsOutputVersion>true</ExcelAddInUseVersionAsOutputVersion>
     <ExcelDnaCreate32BitAddIn>true</ExcelDnaCreate32BitAddIn>
     <ExcelDnaCreate64BitAddIn>true</ExcelDnaCreate64BitAddIn>
     <ExcelDnaPackCompressResources>false</ExcelDnaPackCompressResources>

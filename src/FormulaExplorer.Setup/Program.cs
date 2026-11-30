@@ -11,6 +11,7 @@ using Microsoft.Win32;
 internal static class Program
 {
     private static readonly string InstallRoot = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "FormulaExplorer", "AddIn");
+    private static readonly string ReleaseVersion = Application.ProductVersion;
     private const string Options = @"Software\Microsoft\Office\16.0\Excel\Options";
     private const string ProductKey = @"Software\FormulaExplorer";
     [STAThread]
@@ -24,7 +25,7 @@ internal static class Program
         { var temporary = Path.Combine(Path.GetTempPath(), "FormulaExplorer-Setup-" + Guid.NewGuid().ToString("N") + ".exe"); File.Copy(own, temporary); Process.Start(new ProcessStartInfo(temporary, args.Contains("--uninstall") ? "--uninstall" : "") { UseShellExecute = true }); return; }
         Application.EnableVisualStyles(); Application.SetCompatibleTextRenderingDefault(false);
         if (args.Contains("--uninstall")) { Execute(Uninstall); return; }
-        var form = new Form { Text = "Установка Formula Explorer", Width = 500, Height = 290, FormBorderStyle = FormBorderStyle.FixedDialog, MaximizeBox = false, StartPosition = FormStartPosition.CenterScreen };
+        var form = new Form { Text = "Установка Formula Explorer " + ReleaseVersion, Width = 500, Height = 290, FormBorderStyle = FormBorderStyle.FixedDialog, MaximizeBox = false, StartPosition = FormStartPosition.CenterScreen };
         var label = new Label { Left = 22, Top = 20, Width = 445, Height = 130, Text = "Formula Explorer для Excel 2016 и новее\r\n\r\nУстановка для текущего пользователя.\r\nПеред установкой или обновлением закройте Excel.\r\nНадстройка работает локально и не требует аккаунта.\r\n\r\nПапка: " + InstallRoot }; form.Controls.Add(label);
         var install = new Button { Left = 210, Top = 185, Width = 125, Height = 34, Text = "Установить" }; install.Click += (s, e) => { if (Execute(Install)) form.Close(); }; form.Controls.Add(install);
         var remove = new Button { Left = 345, Top = 185, Width = 120, Height = 34, Text = "Удалить" }; remove.Click += (s, e) => { if (Execute(Uninstall)) form.Close(); }; form.Controls.Add(remove); Application.Run(form);
@@ -82,7 +83,7 @@ internal static class Program
             try
             {
                 Directory.Move(staging, InstallRoot); var xll = Path.Combine(InstallRoot, xllName);
-                var version = Assembly.GetExecutingAssembly().GetName().Version!.ToString(3);
+                var version = ReleaseVersion;
                 using (var options = Registry.CurrentUser.CreateSubKey(Options)) using (var product = Registry.CurrentUser.CreateSubKey(ProductKey))
                 {
                     var old = product.GetValue("OpenValue") as string; var slot = old;

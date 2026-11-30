@@ -3,6 +3,7 @@ using System.Collections.Generic;
 using System.Diagnostics;
 using System.IO;
 using System.Linq;
+using System.Reflection;
 using System.Runtime.InteropServices;
 using System.Windows;
 using System.Windows.Controls;
@@ -329,7 +330,7 @@ namespace FormulaExplorer.AddIn
         private void AddKey(string key, string command) { Excel.App.OnKey(key, command); _keys.Add(key); }
         public void ShowSettings() => Safe(() =>
         {
-            var window = new Window { Title = "Formula Explorer — сочетания клавиш", Width = 680, Height = 530, ResizeMode = ResizeMode.NoResize, WindowStartupLocation = WindowStartupLocation.CenterOwner, ShowInTaskbar = false, FontFamily = new FontFamily("Segoe UI"), FontSize = 13 }; new WindowInteropHelper(window).Owner = new IntPtr(Excel.App.Hwnd);
+            var window = new Window { Title = "Formula Explorer " + typeof(AddIn).Assembly.GetCustomAttribute<AssemblyInformationalVersionAttribute>()!.InformationalVersion + " — сочетания клавиш", Width = 680, Height = 530, ResizeMode = ResizeMode.NoResize, WindowStartupLocation = WindowStartupLocation.CenterOwner, ShowInTaskbar = false, FontFamily = new FontFamily("Segoe UI"), FontSize = 13 }; new WindowInteropHelper(window).Owner = new IntPtr(Excel.App.Hwnd);
             var layout = new StackPanel { Margin = new Thickness(18) }; window.Content = layout; layout.Children.Add(new TextBlock { Text = "Введите Ctrl+Alt+F или нажмите сочетание в поле.\nПустое поле отключает команду. Буквы — латинские, обе раскладки работают.", TextWrapping = TextWrapping.Wrap, Margin = new Thickness(0, 0, 0, 12) });
             var boxes = new Dictionary<string, TextBox>(); foreach (var pair in UserSettings.Defaults())
             {

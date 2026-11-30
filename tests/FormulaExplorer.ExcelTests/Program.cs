@@ -31,6 +31,8 @@ internal static class Program
         if (args.Contains("--hidden-check")) logName = "hidden-rows-0.5.6.log";
         if (args.Contains("--columns-observe")) logName = "hidden-columns-arixcel.log";
         if (args.Contains("--columns-check")) logName = "hidden-columns-check.log";
+        if (args.Contains("--keyboard-en")) logName = "keyboard-en.log";
+        if (args.Contains("--keyboard-ru")) logName = "keyboard-ru.log";
         Console.SetOut(new StreamWriter(Path.Combine(artifacts, logName), false, new System.Text.UTF8Encoding(false)) { AutoFlush = true }); Console.SetError(Console.Out);
         try
         {
@@ -48,6 +50,12 @@ internal static class Program
                 xml.Save(dna);
             }
             excel = new Excel.Application { Visible = interactive, DisplayAlerts = false }; Console.WriteLine("Excel " + excel.Version + " HWND " + excel.Hwnd);
+            if (args.Contains("--keyboard-en") || args.Contains("--keyboard-ru"))
+            {
+                workbook = excel.Workbooks.Add();
+                KeyboardLayoutRegression.Run(excel, workbook, xll, args.Contains("--keyboard-en") ? "en-US" : "ru-RU");
+                return 0;
+            }
             if (args.Contains("--columns-observe"))
             {
                 workbook = HiddenColumnsComparison.Open(excel, artifacts);

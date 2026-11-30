@@ -321,11 +321,10 @@ namespace FormulaExplorer.AddIn
             foreach (var pair in Settings.Shortcuts)
             {
                 if (!Enum.TryParse(pair.Key, out CommandId _)) continue; var shortcut = Shortcut.Parse(pair.Value); if (shortcut == null) continue;
+                // Excel accepts Latin key names on both EN and RU keyboard layouts.
                 AddKey(shortcut.OnKey(), "FormulaExplorer_" + pair.Key);
-                if (shortcut.Key.Length == 1 && shortcut.Key[0] >= 'A' && shortcut.Key[0] <= 'Z')
-                { const string en = "QWERTYUIOPASDFGHJKLZXCVBNM"; const string ru = "йцукенгшщзфывапролдячсмить"; var i = en.IndexOf(shortcut.Key[0]); if (i >= 0) AddKey(shortcut.OnKey(ru[i].ToString()), "FormulaExplorer_" + pair.Key); }
             }
-            AddKey("^c", "FormulaExplorer_Copy"); AddKey("^с", "FormulaExplorer_Copy"); AddKey("^{INSERT}", "FormulaExplorer_Copy");
+            AddKey("^c", "FormulaExplorer_Copy"); AddKey("^{INSERT}", "FormulaExplorer_Copy");
         }
         private void AddKey(string key, string command) { Excel.App.OnKey(key, command); _keys.Add(key); }
         public void ShowSettings() => Safe(() =>

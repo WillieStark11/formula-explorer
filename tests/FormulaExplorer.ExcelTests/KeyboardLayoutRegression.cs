@@ -35,12 +35,17 @@ internal static class KeyboardLayoutRegression
     private static void WaitFor(Func<bool> ready, string check)
     {
         var timer = Stopwatch.StartNew();
-        while (!ready())
+        // Let Excel finish the command and process key-up messages before sending another chord.
+        do
         {
-            if (timer.Elapsed.TotalSeconds > 10) throw new TimeoutException(check);
             Thread.Sleep(100);
-        }
-        Console.WriteLine("PASS " + check);
+            if (ready())
+            {
+                Console.WriteLine("PASS " + check);
+                return;
+            }
+        } while (timer.Elapsed.TotalSeconds < 10);
+        throw new TimeoutException(check);
     }
 
     internal static void Run(Excel.Application excel, Excel.Workbook book, string xll, string initialLayout)

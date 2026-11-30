@@ -1,2 +1,0 @@
-682a3185d6e65d5d92e9d694ef716c6c2f674c1b49ba62a233a41ea058dd5598  FormulaExplorer-0.5.7-portable.zip
-60b8716ab40305a0253780a8337145aef81016d3c1f7b2cfbaa1181f52442148  FormulaExplorer-0.5.7-Setup.exe

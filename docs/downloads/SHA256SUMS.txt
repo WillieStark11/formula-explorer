@@ -1,3 +1,3 @@
-7f1d4be6238ed4209aa5e8df04451293fcd27fe2dcd45282356611493bdbd352  FormulaExplorer-0.5.8-portable.zip
-719d057f83a8e380b8c79f7270b78cd9a439f17bf2a6da867001eb20efee0cc3  FormulaExplorer-0.5.8-Setup.exe
-94dcc956fc356aa55b6a4984618674f568fa51ae111abd3fc3a9422167d89c2d  FormulaExplorer-0.5.8-source.zip
+7f1d4be6238ed4209aa5e8df04451293fcd27fe2dcd45282356611493bdbd352  FormulaExplorer-1.0-portable.zip
+719d057f83a8e380b8c79f7270b78cd9a439f17bf2a6da867001eb20efee0cc3  FormulaExplorer-1.0-Setup.exe
+94dcc956fc356aa55b6a4984618674f568fa51ae111abd3fc3a9422167d89c2d  FormulaExplorer-1.0-source.zip

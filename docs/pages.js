@@ -31,9 +31,8 @@
     if (!link) return;
     const url = new URL(link.href, location.href);
     const local = url.href.startsWith(new URL('downloads/', document.baseURI).href);
-    const archived = url.origin === 'https://formula-explorer-excel.soslan-fidarov.chatgpt.site' && /^\/downloads\/FormulaExplorer-0\.5\.7-(?:Setup\.exe|portable\.zip)$/.test(url.pathname);
-    if (!local && !archived) return;
+    if (!local) return;
     const file = url.pathname.split('/').pop();
-    if (/^FormulaExplorer-\d+\.\d+\.\d+-(Setup\.exe|portable\.zip)$/.test(file)) send('download', file);
+    if (/^FormulaExplorer-\d+\.\d+(?:\.\d+)?-(Setup\.exe|portable\.zip)$/.test(file)) send('download', file);
   });
 })();

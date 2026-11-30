@@ -1,7 +1,7 @@
 # Formula Explorer
 
 Локальная надстройка для настольного Excel под Windows. C#, .NET Framework 4.8,
-Excel-DNA 1.9, WPF, ClosedXML.Parser и SQLite. Рабочая версия **0.5.8**.
+Excel-DNA 1.9, WPF, ClosedXML.Parser и SQLite. Выпуск **1.0** (сборка 0.5.8).
 Сервера, учётной записи и отправки содержимого книг нет.
 
 Formula Explorer — бесплатная надстройка с открытым исходным кодом.
@@ -12,7 +12,7 @@ Formula Explorer — бесплатная надстройка с открыты
 ## Установка
 
 1. Закройте Excel.
-2. Запустите `FormulaExplorer-0.5.8-Setup.exe` и нажмите **Установить**.
+2. Запустите `FormulaExplorer-1.0-Setup.exe` и нажмите **Установить**.
 3. Откройте Excel. На ленте появится вкладка **Formula Explorer**.
 
 Установщик проверяет версию и разрядность установленного EXCEL.EXE, выбирает
@@ -21,7 +21,7 @@ x86 либо x64 и регистрирует XLL для текущего пол�
 восстанавливаются прежние файлы и регистрация. Удаление доступно через приложения
 Windows либо кнопку **Удалить** установщика. Пользовательские настройки сохраняются.
 
-Для ручного подключения распакуйте **весь** `FormulaExplorer-0.5.8-portable.zip` в одну
+Для ручного подключения распакуйте **весь** `FormulaExplorer-1.0-portable.zip` в одну
 папку. В Excel: File → Options → Add-ins → Manage: Excel Add-ins → Go → Browse.
 Выберите `FormulaExplorer-AddIn64.xll` для Excel x64 или `FormulaExplorer-AddIn.xll`
 для Excel x86. Не подключайте обе сборки одновременно. Подпапка `runtimes` нужна

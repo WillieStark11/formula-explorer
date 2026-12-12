@@ -1,0 +1,73 @@
+<Wix xmlns="http://wixtoolset.org/schemas/v4/wxs">
+  <?if $(sys.BUILDARCH) = x64 ?>
+    <?define ProductId = "{4C9EE9BF-674F-455C-BF45-FB8EDB90431C}" ?>
+    <?define PF = "ProgramFiles64Folder" ?>
+  <?else?>
+    <?define ProductId = "{600B70C2-98A8-4FBB-8A96-118DBF6DF15C}" ?>
+    <?define PF = "ProgramFilesFolder" ?>
+  <?endif?>
+  <?define Clsid = "{B41261BB-1BA2-483A-AAB9-A22013F52583}" ?>
+  <?define AssemblyName = "FormulaExplorer.Loader, Version=1.0.0.0, Culture=neutral, PublicKeyToken=null" ?>
+  <Package Name="Formula Explorer Enterprise" Manufacturer="Formula Explorer"
+           Version="1.0.0" ProductCode="$(var.ProductId)" UpgradeCode="{A01AB49F-BDC8-4BAC-A901-01182329FA14}"
+           Scope="perMachine" InstallerVersion="500" Language="1033">
+    <MajorUpgrade DowngradeErrorMessage="A newer version of Formula Explorer is already installed." />
+    <MediaTemplate EmbedCab="yes" CompressionLevel="high" />
+    <Property Id="MSIRESTARTMANAGERCONTROL" Value="Disable" />
+    <Property Id="ARPNOMODIFY" Value="1" />
+    <Property Id="NET48">
+      <RegistrySearch Id="FrameworkRelease" Root="HKLM"
+        Key="SOFTWARE\Microsoft\NET Framework Setup\NDP\v4\Full" Name="Release" Type="raw" Bitness="always32" />
+    </Property>
+    <Launch Condition="Installed OR (ALLUSERS = 1 AND Privileged)" Message="Use a system or administrator deployment for all users." />
+    <Launch Condition="Installed OR NET48 &gt;= &quot;#528040&quot;" Message="Please install .NET Framework 4.8 or later." />
+    <?if $(sys.BUILDARCH) = x86 ?>
+      <Launch Condition="Installed OR NOT VersionNT64" Message="Use the x64 MSI on 64-bit Windows, including for 32-bit Excel." />
+    <?endif?>
+    <StandardDirectory Id="$(var.PF)">
+      <Directory Id="ExplorerDirectory" Name="Formula Explorer">
+        <Directory Id="Documentation" Name="docs" />
+        <Directory Id="Licenses" Name="licenses" />
+        <Directory Id="Runtimes" Name="runtimes">
+          <Directory Id="Win32Runtime" Name="win-x86">
+            <Directory Id="Native32" Name="native" />
+          </Directory>
+          <Directory Id="Win64Runtime" Name="win-x64">
+            <Directory Id="Native64" Name="native" />
+          </Directory>
+        </Directory>
+        <Component Id="Loader" Guid="*">
+          <File Id="LoaderFile" Source="$(var.LoaderPath)" KeyPath="yes" />
+        </Component>
+      </Directory>
+    </StandardDirectory>
+    <ComponentGroup Id="Contents">
+      <?include Files.wxi ?>
+    </ComponentGroup>
+    <!-- The ProgID mapping is shared. Only CLSID and Office registration
+         belong in separate Windows registry views. -->
+    <Component Id="ProgId" Directory="TARGETDIR" Bitness="always32" Guid="{E0B96763-F085-4E5B-BE59-C5031DE0DD99}">
+      <RegistryKey Root="HKLM" Key="Software\Classes\FormulaExplorer.Loader">
+        <RegistryValue Type="string" Value="Formula Explorer Loader" />
+        <RegistryValue Key="CLSID" Type="string" Value="$(var.Clsid)" KeyPath="yes" />
+      </RegistryKey>
+    </Component>
+    <Component Id="Excel32" Directory="TARGETDIR" Bitness="always32" Guid="{1E83111B-9B9B-4F60-8814-E9BDDAD0DAF6}">
+      <?include ExcelRegistration.wxi ?>
+    </Component>
+    <?if $(sys.BUILDARCH) = x64 ?>
+    <Component Id="Excel64" Directory="TARGETDIR" Bitness="always64" Guid="{92E77540-BFA1-47DA-ACB3-F34F1AC49538}">
+      <?include ExcelRegistration.wxi ?>
+    </Component>
+    <?endif?>
+    <Feature Id="Complete" Title="Formula Explorer" Level="1" AllowAbsent="no">
+      <ComponentGroupRef Id="Contents" />
+      <ComponentRef Id="Loader" />
+      <ComponentRef Id="ProgId" />
+      <ComponentRef Id="Excel32" />
+      <?if $(sys.BUILDARCH) = x64 ?>
+        <ComponentRef Id="Excel64" />
+      <?endif?>
+    </Feature>
+  </Package>
+</Wix>

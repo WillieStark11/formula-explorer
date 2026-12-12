@@ -12,8 +12,8 @@ internal static class Program
 {
     private static readonly string InstallRoot = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "FormulaExplorer", "AddIn");
     private static readonly string ReleaseVersion = Application.ProductVersion;
-    private const string Options = @"Software\Microsoft\Office\16.0\Excel\Options";
-    private const string ProductKey = @"Software\FormulaExplorer";
+    private const string Options = UserInstallation.Options;
+    private const string ProductKey = UserInstallation.Product;
     [STAThread]
     private static void Main(string[] args)
     {
@@ -52,6 +52,8 @@ internal static class Program
     }
     private static void VerifyPayload()
     {
+        using (var uninstaller = Assembly.GetExecutingAssembly().GetManifestResourceStream(UserInstallation.FileName))
+            if (uninstaller == null || uninstaller.Length == 0) throw new InvalidDataException("Нет программы удаления. Запустите scripts/build.ps1.");
         using (var payload = Assembly.GetExecutingAssembly().GetManifestResourceStream("payload.zip") ?? throw new InvalidDataException("Нет пакета установки"))
         using (var zip = new ZipArchive(payload, ZipArchiveMode.Read))
         {
@@ -77,7 +79,10 @@ internal static class Program
             }
             var xllName = arch == "x64" ? "FormulaExplorer-AddIn64.xll" : "FormulaExplorer-AddIn.xll"; if (!File.Exists(Path.Combine(staging, xllName))) throw new FileNotFoundException("В пакете отсутствует сборка " + arch);
             File.Copy(Assembly.GetExecutingAssembly().Location, Path.Combine(staging, "FormulaExplorer.Setup.exe"), true);
-            var registrations = new RegistrySnapshot(new[] { Options, ProductKey, @"Software\Microsoft\Windows\CurrentVersion\Uninstall\FormulaExplorer" });
+            using (var removal = Assembly.GetExecutingAssembly().GetManifestResourceStream(UserInstallation.FileName)!)
+            using (var output = File.Create(Path.Combine(staging, UserInstallation.FileName)))
+                removal.CopyTo(output);
+            var registrations = new RegistrySnapshot(new[] { Options, ProductKey, UserInstallation.Uninstall });
             var backup = InstallRoot + ".previous"; if (Directory.Exists(backup)) DeleteOwned(backup);
             if (Directory.Exists(InstallRoot)) Directory.Move(InstallRoot, backup);
             try
@@ -91,9 +96,18 @@ internal static class Program
                     { slot = "OPEN"; var i = 1; while (options.GetValue(slot) != null) slot = "OPEN" + i++; }
                     options.SetValue(slot, "/R \"" + xll + "\"", RegistryValueKind.String); product.SetValue("OpenValue", slot); product.SetValue("InstallPath", InstallRoot); product.SetValue("Version", version);
                 }
-                var self = Path.Combine(InstallRoot, "FormulaExplorer.Setup.exe");
-                using (var uninstall = Registry.CurrentUser.CreateSubKey(@"Software\Microsoft\Windows\CurrentVersion\Uninstall\FormulaExplorer"))
-                { uninstall.SetValue("DisplayName", "Formula Explorer"); uninstall.SetValue("DisplayVersion", version); uninstall.SetValue("Publisher", "Formula Explorer"); uninstall.SetValue("UninstallString", "\"" + self + "\" --uninstall"); uninstall.SetValue("InstallLocation", InstallRoot); uninstall.SetValue("NoModify", 1); uninstall.SetValue("NoRepair", 1); }
+                var command = "\"" + Path.Combine(InstallRoot, UserInstallation.FileName) + "\" --current-user";
+                using (var uninstall = Registry.CurrentUser.CreateSubKey(UserInstallation.Uninstall))
+                {
+                    uninstall.SetValue("DisplayName", "Formula Explorer");
+                    uninstall.SetValue("DisplayVersion", version);
+                    uninstall.SetValue("Publisher", "Formula Explorer");
+                    uninstall.SetValue("UninstallString", command);
+                    uninstall.SetValue("QuietUninstallString", command + " --quiet");
+                    uninstall.SetValue("InstallLocation", InstallRoot);
+                    uninstall.SetValue("NoModify", 1);
+                    uninstall.SetValue("NoRepair", 1);
+                }
                 if (Directory.Exists(backup)) DeleteOwned(backup);
             }
             catch { registrations.Restore(); if (Directory.Exists(InstallRoot)) DeleteOwned(InstallRoot); if (Directory.Exists(backup)) Directory.Move(backup, InstallRoot); throw; }
@@ -104,12 +118,10 @@ internal static class Program
     }
     private static void Uninstall()
     {
-        using (var product = Registry.CurrentUser.OpenSubKey(ProductKey)) using (var options = Registry.CurrentUser.OpenSubKey(Options, true))
-        { var slot = product?.GetValue("OpenValue") as string; if (slot != null && options?.GetValue(slot) is string value && value.IndexOf(InstallRoot, StringComparison.OrdinalIgnoreCase) >= 0) options.DeleteValue(slot, false); }
-        Registry.CurrentUser.DeleteSubKeyTree(ProductKey, false); Registry.CurrentUser.DeleteSubKeyTree(@"Software\Microsoft\Windows\CurrentVersion\Uninstall\FormulaExplorer", false);
-        if (Directory.Exists(InstallRoot)) DeleteOwned(InstallRoot);
-        RemoveLegacyData();
-        MessageBox.Show("Подключение надстройки удалено. Настройки сочетаний сохранены.", "Formula Explorer");
+        var local = Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData);
+        bool removed = UserInstallation.ProcessProfile(Registry.CurrentUser, local, false);
+        MessageBox.Show(removed ? "Надстройка удалена. Настройки сочетаний сохранены." :
+            "Установка Formula Explorer в текущем профиле не найдена.", "Formula Explorer");
     }
     private static void DeleteOwned(string path)
     { var root = Path.GetFullPath(Path.GetDirectoryName(InstallRoot)!) + Path.DirectorySeparatorChar; var full = Path.GetFullPath(path); if (!full.StartsWith(root, StringComparison.OrdinalIgnoreCase)) throw new InvalidOperationException("Путь за пределами папки установки"); Directory.Delete(full, true); }

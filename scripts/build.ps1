@@ -60,7 +60,7 @@ try {
     Copy-Item -LiteralPath (Join-Path $root 'licenses') -Destination $stage -Recurse
     $docStage=Join-Path $stage 'docs'
     New-Item -ItemType Directory -Path $docStage -Force | Out-Null
-    foreach($name in 'SECURITY.md','VALIDATION.md','ARIXCEL-COMPARISON.md','REQUIREMENTS.md') {
+    foreach($name in 'SECURITY.md','VALIDATION.md','ARIXCEL-COMPARISON.md','REQUIREMENTS.md','FormulaExplorer-SCCM.txt') {
         Copy-Item -LiteralPath (Join-Path $root ('docs/'+$name)) -Destination $docStage
     }
     $components=@($assets.libraries.PSObject.Properties | Where-Object {$_.Value.type -eq 'package'} | ForEach-Object {
@@ -71,10 +71,13 @@ try {
         (Get-FileHash -LiteralPath $_.FullName -Algorithm SHA256).Hash+'  '+$_.FullName.Substring($stage.Length+1).Replace('\','/')
     } | Set-Content -LiteralPath (Join-Path $stage 'PACKAGE-SHA256.txt') -Encoding UTF8
     Compress-Archive -Path (Join-Path $stage '*') -DestinationPath (Join-Path $output 'payload.zip') -Force
+    dotnet build src/FormulaExplorer.Uninstall/FormulaExplorer.Uninstall.csproj -c Release -v minimal @restoreArguments
+    if($LASTEXITCODE -ne 0){throw 'Uninstaller build failed'}
+    Copy-Item -LiteralPath 'src/FormulaExplorer.Uninstall/bin/Release/net48/FormulaExplorer.Uninstall.exe' -Destination $output -Force
     dotnet build src/FormulaExplorer.Setup/FormulaExplorer.Setup.csproj -c Release -v minimal @restoreArguments
     if($LASTEXITCODE -ne 0){throw 'Installer build failed'}
     Copy-Item -LiteralPath 'src/FormulaExplorer.Setup/bin/Release/net48/FormulaExplorer.Setup.exe' -Destination $output -Force
     Compress-Archive -Path (Join-Path $stage '*') -DestinationPath (Join-Path $output 'FormulaExplorer-portable.zip') -Force
-    Get-FileHash (Join-Path $output 'FormulaExplorer.Setup.exe'),(Join-Path $output 'FormulaExplorer-portable.zip') | ForEach-Object { $_.Hash+'  '+[IO.Path]::GetFileName($_.Path) } | Set-Content -LiteralPath (Join-Path $output 'SHA256SUMS.txt') -Encoding ASCII
+    Get-FileHash (Join-Path $output 'FormulaExplorer.Setup.exe'),(Join-Path $output 'FormulaExplorer.Uninstall.exe'),(Join-Path $output 'FormulaExplorer-portable.zip') | ForEach-Object { $_.Hash+'  '+[IO.Path]::GetFileName($_.Path) } | Set-Content -LiteralPath (Join-Path $output 'SHA256SUMS.txt') -Encoding ASCII
     Get-Content -LiteralPath (Join-Path $output 'SHA256SUMS.txt')
 } finally { Pop-Location }

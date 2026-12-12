@@ -1,7 +1,10 @@
 <Project Sdk="Microsoft.NET.Sdk">
   <PropertyGroup><TargetFramework>net48</TargetFramework><OutputType>WinExe</OutputType><UseWindowsForms>true</UseWindowsForms><AssemblyName>FormulaExplorer.Setup</AssemblyName></PropertyGroup>
   <ItemGroup>
+    <Compile Include="../FormulaExplorer.Uninstall/UserInstallation.cs" Link="UserInstallation.cs" />
+    <Compile Include="../FormulaExplorer.Uninstall/PackageFiles.cs" Link="PackageFiles.cs" />
     <Reference Include="System.IO.Compression" /><Reference Include="System.IO.Compression.FileSystem" />
+    <EmbeddedResource Include="../../artifacts/FormulaExplorer.Uninstall.exe" LogicalName="FormulaExplorer.Uninstall.exe" Condition="Exists('../../artifacts/FormulaExplorer.Uninstall.exe')" />
     <EmbeddedResource Include="../../artifacts/payload.zip" LogicalName="payload.zip" Condition="Exists('../../artifacts/payload.zip')" />
   </ItemGroup>
 </Project>

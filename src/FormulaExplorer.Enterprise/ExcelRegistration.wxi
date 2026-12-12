@@ -1,0 +1,25 @@
+<Include xmlns="http://wixtoolset.org/schemas/v4/wxs">
+  <RegistryKey Root="HKLM" Key="Software\Classes\CLSID\$(var.Clsid)">
+    <RegistryValue Type="string" Value="FormulaExplorer.Loader.ExcelLoader" />
+    <RegistryValue Key="ProgId" Type="string" Value="FormulaExplorer.Loader" />
+    <RegistryKey Key="InprocServer32">
+      <RegistryValue Type="string" Value="mscoree.dll" />
+      <RegistryValue Name="ThreadingModel" Type="string" Value="Both" />
+      <RegistryValue Name="Assembly" Type="string" Value="$(var.AssemblyName)" />
+      <RegistryValue Name="Class" Type="string" Value="FormulaExplorer.Loader.ExcelLoader" />
+      <RegistryValue Name="RuntimeVersion" Type="string" Value="v4.0.30319" />
+      <RegistryValue Name="CodeBase" Type="string" Value="file:///[#LoaderFile]" />
+      <RegistryKey Key="1.0.0.0">
+        <RegistryValue Name="Assembly" Type="string" Value="$(var.AssemblyName)" />
+        <RegistryValue Name="Class" Type="string" Value="FormulaExplorer.Loader.ExcelLoader" />
+        <RegistryValue Name="RuntimeVersion" Type="string" Value="v4.0.30319" />
+        <RegistryValue Name="CodeBase" Type="string" Value="file:///[#LoaderFile]" />
+      </RegistryKey>
+    </RegistryKey>
+  </RegistryKey>
+  <RegistryKey Root="HKLM" Key="Software\Microsoft\Office\Excel\Addins\FormulaExplorer.Loader">
+    <RegistryValue Name="FriendlyName" Type="string" Value="Formula Explorer" />
+    <RegistryValue Name="Description" Type="string" Value="Formula Explorer for Microsoft Excel" />
+    <RegistryValue Name="LoadBehavior" Type="integer" Value="3" KeyPath="yes" />
+  </RegistryKey>
+</Include>

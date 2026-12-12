@@ -20,6 +20,20 @@ x86 либо x64 и регистрирует XLL для текущего пол�
 не нужны. Повторный запуск обновляет установленную версию; при ошибке установки
 восстанавливаются прежние файлы и регистрация. Удаление доступно через приложения
 Windows либо кнопку **Удалить** установщика. Пользовательские настройки сохраняются.
+Личный установщик также сохраняет в папке надстройки отдельную программу
+`FormulaExplorer.Uninstall.exe`. На сайте она доступна отдельно.
+
+### Установка для всех пользователей компьютера
+
+Для развёртывания от SYSTEM используйте **Formula Explorer Enterprise**.
+Выберите MSI по разрядности Windows. На Windows x64 один пакет подходит
+для Excel x86 и x64. При запуске Excel общий COM-загрузчик подключает
+нужный XLL из Program Files. Прежние личные установки могут иметь приоритет.
+Проверьте их перед переходом. Общую установку удаляет Windows Installer
+или отдельная программа с параметром `--machine`. Параметр `--all-users`
+относится к личным установкам в профилях.
+
+[Инструкция для ИТ и проверка на пилотных компьютерах](docs/FormulaExplorer-SCCM.txt)
 
 Для ручного подключения распакуйте **весь** `FormulaExplorer-1.0-portable.zip` в одну
 папку. В Excel: File → Options → Add-ins → Manage: Excel Add-ins → Go → Browse.
@@ -224,12 +238,27 @@ Microsoft Office. Если она находится вне стандартно
 встраивает используемые описания типов в надстройку.
 
 ```powershell
-powershell -ExecutionPolicy Bypass -File scripts/build.ps1
+powershell -File scripts/build.ps1
 ```
 
-При самостоятельной сборке файлы называются `artifacts/FormulaExplorer.Setup.exe`
-и `artifacts/FormulaExplorer-portable.zip`. Скрипт сначала собирает
-надстройку и запускает тесты ядра. Тесты реального Excel запускаются отдельно:
+При самостоятельной сборке в `artifacts` создаются `FormulaExplorer.Setup.exe`,
+`FormulaExplorer.Uninstall.exe` и `FormulaExplorer-portable.zip`. Скрипт сначала собирает
+надстройку и запускает тесты ядра.
+
+Для сборки двух MSI после обычной сборки используйте WiX Toolset 4 и библиотеку
+Extensibility.dll из Office. Если она расположена вне системного каталога GAC,
+укажите путь через переменную окружения `ExtensibilityPiaPath`.
+
+```powershell
+dotnet tool install wix --version 4.0.6 --tool-path artifacts/enterprise-tools --allow-roll-forward
+./scripts/build-enterprise.ps1 -WixPath ./artifacts/enterprise-tools/wix.exe
+./scripts/test-enterprise.ps1
+```
+
+Для выпуска новой версии MSI замените ProductCode и обновите идентификаторы
+в программе удаления, тестах и инструкции. Сохраните UpgradeCode.
+
+Тесты реального Excel запускаются отдельно.
 
 ```powershell
 dotnet build tests/FormulaExplorer.ExcelTests -c Release

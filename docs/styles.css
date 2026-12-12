@@ -13,3 +13,21 @@
 .source-links{display:grid;gap:.8rem;justify-items:start}
 .source-links [hidden]{display:none}
 @media(max-width:700px){.source-section{grid-template-columns:1fr;gap:1rem}}
+
+.enterprise-download,.uninstall-download{margin-top:32px;padding-top:32px;border-top:1px solid #cddfe9}
+.enterprise-download p,.uninstall-download p{margin-top:10px;font-size:.9375rem;line-height:1.7}
+.enterprise-download .text-link{display:inline-block;margin-top:12px}
+.enterprise-actions{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,13rem),1fr));gap:12px}
+.enterprise-actions .button{padding-inline:12px;text-align:center}
+.enterprise-actions .button:last-child{background:white;color:var(--ink);border-color:#a8c2d0}
+.enterprise-actions .button:last-child:hover{background:#f8fbfd;border-color:var(--blue)}
+.uninstall-download .text-link{justify-self:start}
+@media(max-width:860px){
+  .download-layout{grid-template-columns:minmax(0,1fr)}
+  .enterprise-download,.uninstall-download{gap:18px;margin-top:26px;padding-top:26px}
+}
+@media(max-width:420px){
+  .download-card{padding:18px}
+  .download-card .button-full{flex-wrap:wrap;padding:12px 14px;font-size:.875rem}
+  .download-details,.alternative-download{flex-wrap:wrap;gap:8px}
+}

@@ -1,5 +1,32 @@
 # Проверка Formula Explorer 1.0
 
+## Установщики EXE и MSI, проверка развёртывания
+
+Для распространения используются `FormulaExplorer-1.0-Setup.exe`, те же
+MSI для Windows x64 и x86 отдельно и программа `FormulaExplorer-1.0-Uninstall.exe`.
+Скрипт сборки сверяет SHA-256 отдельных MSI с их копиями внутри EXE.
+Проверки сборки и структуры MSI не подтверждают развёртывание под SYSTEM или запуск Excel
+в профилях сотрудников. Ниже приведён план проверки для целевой среды.
+
+1. Выполнить `--verify-package` у установщика на компьютере с Excel.
+   Проверка не устанавливает надстройку. Отдельно сверить SHA-256 файлов.
+2. В тестовом профиле без повышения прав проверить личную установку,
+   обновление и удаление. Убедиться, что сохраняются личные настройки.
+3. На отдельных тестовых машинах сравнить запуск EXE от SYSTEM без параметров
+   с командой `--machine --quiet` и прямой установкой подходящего MSI
+   через `msiexec.exe /i`. Проверить отсутствие диалогов, код завершения,
+   выбор ProductCode для Windows и регистрацию COM-загрузчика в HKLM.
+4. Проверить подключение в существующем и новом профилях, отсутствие дубликатов
+   после перехода с личной версии и работу обеих раскладок. Затем выполнить
+   удаление через EXE с ключами `--machine --uninstall --quiet` либо через
+   `msiexec.exe /x` с ProductCode для прямой установки MSI. Повторить запуск Excel.
+5. Отдельно проверить режимы программы удаления в тестовых профилях.
+   Убедиться, что `--check` сохраняет установку и что `--all-users`
+   не затрагивает общую установку, а `--machine` сохраняет личные копии.
+
+[Команды SCCM, критерии пилота и коды завершения](FormulaExplorer-SCCM.txt).
+Исторические результаты по XLL ниже относятся к указанным версиям и средам.
+
 ## Запуск с английской и русской раскладками
 
 В Excel x64 сценарии `--keyboard-en` и `--keyboard-ru` выбирают раскладку
@@ -469,16 +496,18 @@ Excel. Результаты относятся к синтетическим к�
 
 ## Воспроизведение
 
-Команды приведены для PowerShell из корня проекта:
+Команды выполняются в PowerShell из корня проекта после подготовки WiX
+и библиотек Office по [инструкции сборки](../README.md#сборка-и-проверки).
 
 ```powershell
-powershell -ExecutionPolicy Bypass -File scripts/build.ps1
+./scripts/build.ps1 -WixPath ./artifacts/enterprise-tools/wix.exe
+$check = Start-Process -FilePath .\artifacts\FormulaExplorer-1.0-Setup.exe -ArgumentList '--verify-package' -Wait -PassThru
+if ($check.ExitCode -ne 0) { throw "Проверка пакета завершилась с кодом $($check.ExitCode)" }
 dotnet build tests/FormulaExplorer.ExcelTests -c Release
 & .\tests\FormulaExplorer.ExcelTests\bin\Release\net48\FormulaExplorer.ExcelTests.exe --automated
 & .\tests\FormulaExplorer.ExcelTests\bin\Release\net48\FormulaExplorer.ExcelTests.exe --criteria
 & .\tests\FormulaExplorer.ExcelTests\bin\Release\net48\FormulaExplorer.ExcelTests.exe --load-test
 & .\tests\FormulaExplorer.Tests\bin\Release\net48\FormulaExplorer.Tests.exe --benchmark --million
-& .\artifacts\FormulaExplorer.Setup.exe --verify-package
 ```
 
 Для повторной сборки с уже восстановленными NuGet-пакетами есть `-NoRestore`.

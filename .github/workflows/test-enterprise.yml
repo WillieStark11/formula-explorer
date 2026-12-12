@@ -4,48 +4,72 @@ on:
     branches: [main]
     paths:
       - '.github/workflows/test-enterprise.yml'
-      - 'docs/downloads/*Enterprise*.msi'
+      - 'scripts/test-enterprise.ps1'
+      - 'docs/downloads/*Setup.exe'
       - 'docs/downloads/*Uninstall.exe'
+      - 'docs/downloads/*Enterprise*.msi'
+      - 'docs/downloads/SHA256SUMS.txt'
 permissions:
   contents: read
 jobs:
   deployment:
     runs-on: windows-2022
-    timeout-minutes: 8
+    timeout-minutes: 10
     steps:
       - uses: actions/checkout@v4
         with:
           persist-credentials: false
-      - name: Inspect both Windows Installer databases
-        shell: powershell
-        run: ./scripts/test-enterprise.ps1 -Directory ./docs/downloads
-      - name: Install as SYSTEM, check COM in both registry views and remove
+      - name: Verify EXEs, compare both public MSI files with the embedded copies and inspect the databases
         shell: powershell
         run: |
           $ErrorActionPreference = 'Stop'
-          if ($env:GITHUB_ACTIONS -ne 'true' -or $env:RUNNER_OS -ne 'Windows') { throw 'Use an ephemeral Windows runner.' }
           $dir = (Resolve-Path 'docs/downloads').Path
-          $msi = Join-Path $dir 'FormulaExplorer-1.0-Enterprise.msi'
+          $setup = Join-Path $dir 'FormulaExplorer-1.0-Setup.exe'
           $uninstall = Join-Path $dir 'FormulaExplorer-1.0-Uninstall.exe'
-          $log = Join-Path $env:RUNNER_TEMP 'FormulaExplorer.log'
-          $loader = Join-Path $env:ProgramFiles 'Formula Explorer\FormulaExplorer.Loader.dll'
           $hashes = Get-Content "$dir\SHA256SUMS.txt"
-          foreach ($file in $msi, $uninstall) {
+          $packages = @('FormulaExplorer-1.0-Enterprise.msi','FormulaExplorer-1.0-Enterprise-x86.msi')
+          foreach ($file in @($setup, $uninstall, (Join-Path $dir $packages[0]), (Join-Path $dir $packages[1]))) {
             $expected = (Get-FileHash $file).Hash + '  ' + [IO.Path]::GetFileName($file)
             if ($hashes -notcontains $expected) { throw "Checksum mismatch for $file" }
           }
+          $embedded = Join-Path $env:RUNNER_TEMP 'FormulaExplorer-Embedded'
+          [void][IO.Directory]::CreateDirectory($embedded)
+          $assembly = [Reflection.Assembly]::LoadFile($setup)
+          foreach ($name in $packages) {
+            $stream = $assembly.GetManifestResourceStream($name)
+            if (!$stream) { throw "Setup is missing resource $name" }
+            try {
+              $file = [IO.File]::Create((Join-Path $embedded $name))
+              try { $stream.CopyTo($file) } finally { $file.Dispose() }
+            } finally { $stream.Dispose() }
+            if ((Get-FileHash (Join-Path $embedded $name)).Hash -ne (Get-FileHash (Join-Path $dir $name)).Hash) {
+              throw "Published MSI differs from Setup: $name"
+            }
+            Write-Host "Identical public and embedded MSI: $name"
+          }
+          ./scripts/test-enterprise.ps1 -Directory $embedded
+      - name: Test silent and automatic SYSTEM setup, repeat deployment, COM and both removal paths
+        shell: powershell
+        run: |
+          $ErrorActionPreference = 'Stop'
+          if ($env:GITHUB_ACTIONS -ne 'true' -or $env:RUNNER_OS -ne 'Windows' -or $env:RUNNER_ENVIRONMENT -ne 'github-hosted') {
+            throw 'Use a disposable GitHub-hosted Windows runner.'
+          }
+          $dir = (Resolve-Path 'docs/downloads').Path
+          $setup = Join-Path $dir 'FormulaExplorer-1.0-Setup.exe'
+          $uninstall = Join-Path $dir 'FormulaExplorer-1.0-Uninstall.exe'
+          $loader = Join-Path $env:ProgramFiles 'Formula Explorer\FormulaExplorer.Loader.dll'
           function Test-MachineState([int]$expected) {
-            $p = Start-Process $uninstall -ArgumentList '--machine --check --quiet' -Wait -PassThru
+            $p = Start-Process $uninstall -ArgumentList '--machine --check --quiet' -WindowStyle Hidden -Wait -PassThru
             if ($p.ExitCode -ne $expected) { throw "Unexpected machine detection code $($p.ExitCode)" }
           }
           # Only on a disposable hosted image, using on-demand tasks with no triggers.
-          function Invoke-DeploymentTest([switch]$Remove) {
+          function Invoke-DeploymentTest([string]$Executable, [string]$Arguments = '') {
             $name = 'FormulaExplorer-Test-' + [guid]::NewGuid().ToString('N')
-            if ($Remove) {
-              $action = New-ScheduledTaskAction -Execute $uninstall -Argument '--machine --quiet'
-            } else {
-              $action = New-ScheduledTaskAction -Execute "$env:SystemRoot\System32\msiexec.exe" -Argument ('/i "' + $msi + '" ALLUSERS=1 /qn /norestart /L*v "' + $log + '"')
-            }
+            Write-Host "Running as SYSTEM: $Executable $Arguments"
+            $parameters = @{ Execute = $Executable }
+            if ($Arguments) { $parameters.Argument = $Arguments }
+            $action = New-ScheduledTaskAction @parameters
             Register-ScheduledTask -TaskName $name -Action $action -User SYSTEM | Out-Null
             try {
               Start-ScheduledTask -TaskName $name
@@ -56,23 +80,14 @@ jobs:
                 $state = (Get-ScheduledTask -TaskName $name).State
                 if ((Get-Date) -gt $end) { throw 'Deployment timed out' }
               } until ($info.LastRunTime.Year -ge 2020 -and $state -eq 'Ready')
-              if ($info.LastTaskResult -ne 0) {
-                if (Test-Path $log) { Select-String -Path $log -Pattern 'Return value 3|LaunchConditions|Error [0-9]' -Context 3,1 }
-                throw "SYSTEM exit code $($info.LastTaskResult)"
-              }
-              Write-Host "SYSTEM task succeeded. Remove = $Remove"
+              if ($info.LastTaskResult -ne 0) { throw "SYSTEM exit code $($info.LastTaskResult)" }
+              Write-Host 'SYSTEM exit code 0'
             } finally {
               Unregister-ScheduledTask -TaskName $name -Confirm:$false
             }
           }
-          Test-MachineState 0
-          if (Test-Path $loader) { throw 'Clean machine required' }
-          Invoke-DeploymentTest
-          try {
-            Test-MachineState 1
-            if (!(Test-Path $loader)) { throw 'Loader missing from Program Files' }
-            $probe = Join-Path $env:RUNNER_TEMP 'CheckExcelRegistration.ps1'
-            @'
+          $probe = Join-Path $env:RUNNER_TEMP 'CheckExcelRegistration.ps1'
+          @'
           $ErrorActionPreference = 'Stop'
           $key = 'HKLM:\SOFTWARE\Microsoft\Office\Excel\Addins\FormulaExplorer.Loader'
           if ((Get-ItemProperty $key).LoadBehavior -ne 3) { throw 'LoadBehavior mismatch' }
@@ -81,20 +96,51 @@ jobs:
           if (!$instance) { throw 'Cannot instantiate the loader' }
           Write-Host "COM activation passed ($([IntPtr]::Size * 8) bit)"
           '@ | Set-Content $probe -Encoding UTF8
+          function Test-MachineInstallation {
+            Test-MachineState 1
+            if (!(Test-Path $loader)) { throw 'Loader missing from Program Files' }
             foreach ($folder in 'System32','SysWOW64') {
               & "$env:SystemRoot\$folder\WindowsPowerShell\v1.0\powershell.exe" -NoProfile -File $probe
               if ($LASTEXITCODE) { throw "COM failure in $folder" }
             }
-          } finally {
-            Invoke-DeploymentTest -Remove
           }
-          Test-MachineState 0
-          if (Test-Path $loader) { throw 'Loader remains after removal' }
-          foreach ($view in 'Registry32','Registry64') {
-            $reg = [Microsoft.Win32.RegistryKey]::OpenBaseKey('LocalMachine', $view)
-            foreach ($key in 'SOFTWARE\Microsoft\Office\Excel\Addins\FormulaExplorer.Loader','SOFTWARE\Classes\CLSID\{B41261BB-1BA2-483A-AAB9-A22013F52583}','SOFTWARE\Classes\FormulaExplorer.Loader') {
-              if ($reg.OpenSubKey($key)) { throw "Leftover key $key in $view" }
+          function Test-MachineClean {
+            Test-MachineState 0
+            if (Test-Path $loader) { throw 'Unexpected loader in Program Files' }
+            foreach ($view in 'Registry32','Registry64') {
+              $reg = [Microsoft.Win32.RegistryKey]::OpenBaseKey('LocalMachine', $view)
+              try {
+                foreach ($key in 'SOFTWARE\Microsoft\Office\Excel\Addins\FormulaExplorer.Loader','SOFTWARE\Classes\CLSID\{B41261BB-1BA2-483A-AAB9-A22013F52583}','SOFTWARE\Classes\FormulaExplorer.Loader') {
+                  if ($reg.OpenSubKey($key)) { throw "Leftover key $key in $view" }
+                }
+              } finally { $reg.Dispose() }
             }
-            $reg.Dispose()
+            Write-Host 'Machine is clean in both registry views.'
           }
-          Write-Host 'Machine removal and both registry views verified.'
+
+          Test-MachineClean
+          try {
+            Invoke-DeploymentTest $setup '--machine --quiet'
+            Test-MachineInstallation
+            Invoke-DeploymentTest $setup '--machine --quiet'
+            Test-MachineInstallation
+          } finally {
+            Invoke-DeploymentTest $uninstall '--machine --quiet'
+          }
+          Test-MachineClean
+          try {
+            Invoke-DeploymentTest $setup
+            Test-MachineInstallation
+          } finally {
+            Invoke-DeploymentTest $setup '--machine --uninstall --quiet'
+          }
+          Test-MachineClean
+          $installer = Join-Path $env:SystemRoot 'System32\msiexec.exe'
+          $msi = Join-Path $dir 'FormulaExplorer-1.0-Enterprise.msi'
+          Invoke-DeploymentTest $installer ('/i "' + $msi + '" ALLUSERS=1 /qn /norestart')
+          try {
+            Test-MachineInstallation
+          } finally {
+            Invoke-DeploymentTest $installer '/x {4C9EE9BF-674F-455C-BF45-FB8EDB90431C} /qn /norestart'
+          }
+          Test-MachineClean

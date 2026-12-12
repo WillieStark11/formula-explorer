@@ -11,35 +11,58 @@ Formula Explorer — бесплатная надстройка с открыты
 
 ## Установка
 
-1. Закройте Excel.
-2. Запустите `FormulaExplorer-1.0-Setup.exe` и нажмите **Установить**.
+Один [установщик для Windows](https://williestark11.github.io/formula-explorer/downloads/FormulaExplorer-1.0-Setup.exe)
+поддерживает личную и общую установку. Для работы нужны настольный Excel
+2016 или новее (x86 или x64) и .NET Framework 4.8 или новее.
+
+### Для себя
+
+1. Сохраните книги и закройте Excel.
+2. Откройте `FormulaExplorer-1.0-Setup.exe` обычным двойным щелчком без
+   повышения прав и нажмите **Установить**.
 3. Откройте Excel. На ленте появится вкладка **Formula Explorer**.
 
-Установщик проверяет версию и разрядность установленного EXCEL.EXE, выбирает
-x86 либо x64 и регистрирует XLL для текущего пользователя. Права администратора
-не нужны. Повторный запуск обновляет установленную версию; при ошибке установки
-восстанавливаются прежние файлы и регистрация. Удаление доступно через приложения
-Windows либо кнопку **Удалить** установщика. Пользовательские настройки сохраняются.
-Личный установщик также сохраняет в папке надстройки отдельную программу
-`FormulaExplorer.Uninstall.exe`. На сайте она доступна отдельно.
+Установщик определяет версию и разрядность Excel и подключает нужный XLL
+в вашем профиле. Повторная установка обновляет личную копию. При ошибке
+предусмотрен откат файлов и регистрации. Удалить личную копию можно через
+приложения Windows или кнопку **Удалить** в установщике. Личные настройки
+сохраняются. В папку надстройки устанавливается `FormulaExplorer.Uninstall.exe`.
+На сайте [программа удаления](https://williestark11.github.io/formula-explorer/downloads/FormulaExplorer-1.0-Uninstall.exe)
+доступна отдельно под именем `FormulaExplorer-1.0-Uninstall.exe`.
 
 ### Установка для всех пользователей компьютера
 
-Для развёртывания от SYSTEM используйте **Formula Explorer Enterprise**.
-Выберите MSI по разрядности Windows. На Windows x64 один пакет подходит
-для Excel x86 и x64. При запуске Excel общий COM-загрузчик подключает
-нужный XLL из Program Files. Прежние личные установки могут иметь приоритет.
-Проверьте их перед переходом. Общую установку удаляет Windows Installer
-или отдельная программа с параметром `--machine`. Параметр `--all-users`
-относится к личным установкам в профилях.
+Для одного компьютера выберите **один способ** общей установки, EXE или MSI.
+Оба формата устанавливают одну и ту же версию с одинаковым ProductCode
+для соответствующей разрядности Windows.
 
-[Инструкция для ИТ и проверка на пилотных компьютерах](docs/FormulaExplorer-SCCM.txt)
+**EXE.** Под учётной записью **SYSTEM** этот же EXE без параметров устанавливает
+надстройку для всех пользователей без диалогов. Для SCCM выберите тип
+развёртывания **Script Installer** и явно задайте нужную операцию.
+Команды выполняются от SYSTEM или администратора с повышенными правами.
 
-Для ручного подключения распакуйте **весь** `FormulaExplorer-1.0-portable.zip` в одну
-папку. В Excel: File → Options → Add-ins → Manage: Excel Add-ins → Go → Browse.
-Выберите `FormulaExplorer-AddIn64.xll` для Excel x64 или `FormulaExplorer-AddIn.xll`
-для Excel x86. Не подключайте обе сборки одновременно. Подпапка `runtimes` нужна
-для SQLite. .NET Framework 4.8 должен быть установлен.
+| Операция | Команда |
+|---|---|
+| Установить | `FormulaExplorer-1.0-Setup.exe --machine --quiet` |
+| Удалить | `FormulaExplorer-1.0-Setup.exe --machine --uninstall --quiet` |
+| Проверить наличие | `FormulaExplorer-1.0-Uninstall.exe --machine --check --quiet` |
+
+**MSI для ИТ.** В EXE выбор пакета автоматический. Для прямого развёртывания
+через **Windows Installer** в SCCM скачайте один из тех же пакетов по разрядности
+Windows. Команды установки и удаления приведены в инструкции для ИТ.
+
+| Windows | Excel | Скачать MSI |
+|---|---|---|
+| x64 | x86 или x64 | [FormulaExplorer-1.0-Enterprise.msi](https://williestark11.github.io/formula-explorer/downloads/FormulaExplorer-1.0-Enterprise.msi) |
+| x86 | x86 | [FormulaExplorer-1.0-Enterprise-x86.msi](https://williestark11.github.io/formula-explorer/downloads/FormulaExplorer-1.0-Enterprise-x86.msi) |
+
+При запуске Excel общий COM-загрузчик подключает XLL нужной разрядности из Program Files.
+Сотрудникам не нужно запускать установку повторно. До перехода проверьте
+прежние личные копии, которые могут загружаться первыми. Отдельная программа
+удаления с ключом `--machine` работает с общей установкой. Ключ `--all-users`
+относится только к личным установкам в профилях.
+
+[Инструкция для ИТ по миграции, настройке SCCM и пилотной проверке](docs/FormulaExplorer-SCCM.txt)
 
 Сборка предназначена для локального использования и не имеет коммерческой
 цифровой подписи. Установщик не меняет настройки Trust Center и политики Windows.
@@ -218,9 +241,10 @@ Copy и нашу последнюю отмену. Formula Map остаётся �
 резервные копии заливок живут до выключения карты и нужны для восстановления.
 
 * Настройки сочетаний и геометрии окна: `%APPDATA%\FormulaExplorer\settings.json`.
-* Установка: `%LOCALAPPDATA%\FormulaExplorer\AddIn`.
+* Личная копия хранится в `%LOCALAPPDATA%\FormulaExplorer\AddIn`.
+* Общая копия хранится в `Program Files\Formula Explorer`.
 * Дискового индекса, журналов с ошибками/данными и истории действий нет.
-* Установщик 0.5 удаляет старые папки Cache/Logs версий до 0.4 при закрытом Excel.
+* При личной установке с закрытым Excel удаляются папки Cache/Logs версий до 0.4.
 
 Node.js, Codex, браузер, сервер, аккаунт и интернет для работы не нужны. В коде
 надстройки нет сетевого клиента, телеметрии или обновлений через сеть. Остаются
@@ -229,34 +253,43 @@ Node.js, Codex, браузер, сервер, аккаунт и интернет
 
 ## Сборка и проверки
 
-Нужны Windows, .NET SDK 8/9 либо Visual Studio 2022 с C#, установленный
-.NET Framework 4.8. Эталонные сборки Framework загружаются через NuGet.
+Нужны Windows, .NET SDK 8/9, .NET Framework 4.8 и WiX Toolset 4.
+Эталонные сборки Framework загружаются через NuGet.
 Для компиляции надстройки используется библиотека типов Excel из установленного
 Microsoft Office. Если она находится вне стандартного системного каталога,
 задайте в переменной окружения `ExcelPiaPath` полный путь к
 `Microsoft.Office.Interop.Excel.dll` из Office или Visual Studio. Компилятор
-встраивает используемые описания типов в надстройку.
+встраивает используемые описания типов в надстройку. Для COM-загрузчика
+нужна библиотека `Extensibility.dll` из Office. Если она расположена вне GAC,
+укажите путь в переменной окружения `ExtensibilityPiaPath`.
 
-```powershell
-powershell -File scripts/build.ps1
-```
-
-При самостоятельной сборке в `artifacts` создаются `FormulaExplorer.Setup.exe`,
-`FormulaExplorer.Uninstall.exe` и `FormulaExplorer-portable.zip`. Скрипт сначала собирает
-надстройку и запускает тесты ядра.
-
-Для сборки двух MSI после обычной сборки используйте WiX Toolset 4 и библиотеку
-Extensibility.dll из Office. Если она расположена вне системного каталога GAC,
-укажите путь через переменную окружения `ExtensibilityPiaPath`.
+Если WiX ещё не установлен, подготовьте его один раз из корня проекта.
 
 ```powershell
 dotnet tool install wix --version 4.0.6 --tool-path artifacts/enterprise-tools --allow-roll-forward
-./scripts/build-enterprise.ps1 -WixPath ./artifacts/enterprise-tools/wix.exe
-./scripts/test-enterprise.ps1
 ```
 
+Запустите сборку из корня проекта одной командой PowerShell.
+
+```powershell
+./scripts/build.ps1 -WixPath ./artifacts/enterprise-tools/wix.exe
+```
+
+Скрипт собирает надстройку, по умолчанию запускает тесты ядра и включает оба
+MSI в единый EXE. Он сверяет SHA-256 встроенных компонентов с файлами сборки.
+Готовые файлы для распространения находятся в следующих каталогах.
+
+* `artifacts/FormulaExplorer-1.0-Setup.exe`
+* `artifacts/FormulaExplorer-1.0-Uninstall.exe`
+* `artifacts/enterprise/FormulaExplorer-1.0-Enterprise.msi`
+* `artifacts/enterprise/FormulaExplorer-1.0-Enterprise-x86.msi`
+
+Параметр `--verify-package` проверяет встроенные компоненты без установки.
+При обычном запуске он также определяет разрядность установленного Excel.
+
 Для выпуска новой версии MSI замените ProductCode и обновите идентификаторы
-в программе удаления, тестах и инструкции. Сохраните UpgradeCode.
+в установщике, программе удаления, правилах SCCM, тестах и инструкции.
+Сохраните UpgradeCode.
 
 Тесты реального Excel запускаются отдельно.
 
@@ -275,7 +308,9 @@ dotnet build tests/FormulaExplorer.ExcelTests -c Release
 
 Фактические результаты и границы проверки — в `docs/VALIDATION.md`.
 Исходники: `src/FormulaExplorer.Core` (анализ и индекс), `src/FormulaExplorer.AddIn`
-(Excel, окно и команды), `src/FormulaExplorer.Setup` (установщик), `tests`.
+(Excel, окно и команды), `src/FormulaExplorer.Setup` (установщик),
+`src/FormulaExplorer.Enterprise` (внутренние MSI), `src/FormulaExplorer.Loader`
+(загрузчик), `src/FormulaExplorer.Uninstall` (удаление), `tests`.
 
 Excel 2016 x86/x64, более новые версии и Microsoft 365 являются целевой платформой.
 Проверка на локальном Excel 2021 x64 не заменяет отдельные испытания остальных

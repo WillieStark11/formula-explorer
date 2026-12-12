@@ -4,6 +4,7 @@ using System.IO;
 using System.IO.Compression;
 using System.Linq;
 using System.Reflection;
+using System.Security.Principal;
 using System.Collections.Generic;
 using System.Windows.Forms;
 using Microsoft.Win32;
@@ -15,20 +16,66 @@ internal static class Program
     private const string Options = UserInstallation.Options;
     private const string ProductKey = UserInstallation.Product;
     [STAThread]
-    private static void Main(string[] args)
+    private static int Main(string[] args)
     {
-        if (args.Contains("--verify-package"))
-        { try { VerifyPayload(); Console.WriteLine("PASS package integrity; Excel architecture=" + Architecture()); } catch (Exception ex) { Console.Error.WriteLine(ex); Environment.ExitCode = 1; } return; }
-        // The installed uninstaller runs from a temporary copy so its own file can be removed.
+        var options = args.Select(a => a.ToLowerInvariant()).ToArray();
+        bool quiet = !Environment.UserInteractive || options.Contains("--quiet") || options.Contains("/quiet")
+            || options.Contains("/s") || options.Contains("/qn") || options.Contains("--verify-package");
+        try
+        {
+            using (var identity = WindowsIdentity.GetCurrent())
+            {
+                quiet |= identity.IsSystem;
+                var accepted = new[] { "--machine", "--current-user", "--quiet", "/quiet", "/s", "/qn",
+                    "--uninstall", "--verify-package", "/norestart" };
+                bool machine = identity.IsSystem || options.Contains("--machine");
+                bool uninstall = options.Contains("--uninstall");
+                if (options.Except(accepted).Any() || (machine && options.Contains("--current-user")) ||
+                    (uninstall && options.Contains("--verify-package")))
+                    return Report(87, "Проверьте параметры запуска Formula Explorer.", quiet);
+                if (options.Contains("--verify-package"))
+                {
+                    VerifyPayload();
+                    Console.WriteLine(machine ? "PASS machine payload" : "PASS package integrity; Excel architecture=" + Architecture());
+                    return 0;
+                }
+                if (machine) return MachineSetup.Run(identity, uninstall, quiet);
+                if (!Environment.UserInteractive && !options.Contains("--current-user")) return 87;
+                if (identity.User == null || !(identity.User.Value.StartsWith("S-1-5-21-", StringComparison.Ordinal)
+                    || identity.User.Value.StartsWith("S-1-12-1-", StringComparison.Ordinal))) return 87;
+                if (quiet)
+                {
+                    if (Process.GetProcessesByName("EXCEL").Length > 0) return 1618;
+                    if (uninstall) Uninstall(true); else Install(true);
+                    return 0;
+                }
+                return RunPersonal(uninstall);
+            }
+        }
+        catch (UnauthorizedAccessException ex) { return Report(5, ex.Message, quiet); }
+        catch (Exception ex) { return Report(1603, ex.Message, quiet); }
+    }
+
+    internal static int Report(int code, string message, bool quiet)
+    {
+        if (quiet) Console.Error.WriteLine(message);
+        else MessageBox.Show(message, "Formula Explorer", MessageBoxButtons.OK, MessageBoxIcon.Information);
+        return code;
+    }
+
+    private static int RunPersonal(bool uninstall)
+    {
+        // Run from a temporary copy when updating or removing the installed setup.
         var own = Path.GetFullPath(Assembly.GetExecutingAssembly().Location);
         if (own.StartsWith(InstallRoot + Path.DirectorySeparatorChar, StringComparison.OrdinalIgnoreCase))
-        { var temporary = Path.Combine(Path.GetTempPath(), "FormulaExplorer-Setup-" + Guid.NewGuid().ToString("N") + ".exe"); File.Copy(own, temporary); Process.Start(new ProcessStartInfo(temporary, args.Contains("--uninstall") ? "--uninstall" : "") { UseShellExecute = true }); return; }
+        { var temporary = Path.Combine(Path.GetTempPath(), "FormulaExplorer-Setup-" + Guid.NewGuid().ToString("N") + ".exe"); File.Copy(own, temporary); Process.Start(new ProcessStartInfo(temporary, uninstall ? "--uninstall" : "") { UseShellExecute = true }); return 0; }
         Application.EnableVisualStyles(); Application.SetCompatibleTextRenderingDefault(false);
-        if (args.Contains("--uninstall")) { Execute(Uninstall); return; }
+        if (uninstall) return Execute(() => Uninstall(false)) ? 0 : 1603;
         var form = new Form { Text = "Установка Formula Explorer " + ReleaseVersion, Width = 500, Height = 290, FormBorderStyle = FormBorderStyle.FixedDialog, MaximizeBox = false, StartPosition = FormStartPosition.CenterScreen };
         var label = new Label { Left = 22, Top = 20, Width = 445, Height = 130, Text = "Formula Explorer для Excel 2016 и новее\r\n\r\nУстановка для текущего пользователя.\r\nПеред установкой или обновлением закройте Excel.\r\nНадстройка работает локально и не требует аккаунта.\r\n\r\nПапка: " + InstallRoot }; form.Controls.Add(label);
-        var install = new Button { Left = 210, Top = 185, Width = 125, Height = 34, Text = "Установить" }; install.Click += (s, e) => { if (Execute(Install)) form.Close(); }; form.Controls.Add(install);
-        var remove = new Button { Left = 345, Top = 185, Width = 120, Height = 34, Text = "Удалить" }; remove.Click += (s, e) => { if (Execute(Uninstall)) form.Close(); }; form.Controls.Add(remove); Application.Run(form);
+        var install = new Button { Left = 210, Top = 185, Width = 125, Height = 34, Text = "Установить" }; install.Click += (s, e) => { if (Execute(() => Install(false))) form.Close(); }; form.Controls.Add(install);
+        var remove = new Button { Left = 345, Top = 185, Width = 120, Height = 34, Text = "Удалить" }; remove.Click += (s, e) => { if (Execute(() => Uninstall(false))) form.Close(); }; form.Controls.Add(remove); Application.Run(form);
+        return 0;
     }
     private static bool Execute(Action action)
     { try { if (Process.GetProcessesByName("EXCEL").Length > 0) throw new InvalidOperationException("Закройте Excel и повторите действие. Установщик не закрывает ваши книги автоматически."); action(); return true; } catch (Exception e) { MessageBox.Show(e.Message, "Formula Explorer", MessageBoxButtons.OK, MessageBoxIcon.Information); return false; } }
@@ -52,6 +99,7 @@ internal static class Program
     }
     private static void VerifyPayload()
     {
+        MachineSetup.Verify();
         using (var uninstaller = Assembly.GetExecutingAssembly().GetManifestResourceStream(UserInstallation.FileName))
             if (uninstaller == null || uninstaller.Length == 0) throw new InvalidDataException("Нет программы удаления. Запустите scripts/build.ps1.");
         using (var payload = Assembly.GetExecutingAssembly().GetManifestResourceStream("payload.zip") ?? throw new InvalidDataException("Нет пакета установки"))
@@ -62,8 +110,10 @@ internal static class Program
             foreach (var entry in zip.Entries) { if (entry.FullName.Split('/', '\\').Any(segment => segment == "..") || Path.IsPathRooted(entry.FullName)) throw new InvalidDataException("Небезопасный путь пакета"); using (var source = entry.Open()) source.CopyTo(Stream.Null); }
         }
     }
-    private static void Install()
+    private static void Install(bool quiet)
     {
+        if (MachineInstallation.IsInstalled())
+            throw new InvalidOperationException("Formula Explorer уже установлен для всех пользователей компьютера. Откройте Excel.");
         VerifyPayload(); var arch = Architecture(); var parent = Path.GetDirectoryName(InstallRoot)!; Directory.CreateDirectory(parent); var staging = Path.Combine(parent, "stage-" + Guid.NewGuid().ToString("N")); Directory.CreateDirectory(staging);
         try
         {
@@ -112,15 +162,15 @@ internal static class Program
             }
             catch { registrations.Restore(); if (Directory.Exists(InstallRoot)) DeleteOwned(InstallRoot); if (Directory.Exists(backup)) Directory.Move(backup, InstallRoot); throw; }
             RemoveLegacyData();
-            MessageBox.Show("Надстройка установлена. Откройте Excel: появится вкладка Formula Explorer.", "Formula Explorer");
+            if (!quiet) MessageBox.Show("Надстройка установлена. Откройте Excel: появится вкладка Formula Explorer.", "Formula Explorer");
         }
         finally { if (Directory.Exists(staging)) DeleteOwned(staging); }
     }
-    private static void Uninstall()
+    private static void Uninstall(bool quiet)
     {
         var local = Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData);
         bool removed = UserInstallation.ProcessProfile(Registry.CurrentUser, local, false);
-        MessageBox.Show(removed ? "Надстройка удалена. Настройки сочетаний сохранены." :
+        if (!quiet) MessageBox.Show(removed ? "Надстройка удалена. Настройки сочетаний сохранены." :
             "Установка Formula Explorer в текущем профиле не найдена.", "Formula Explorer");
     }
     private static void DeleteOwned(string path)

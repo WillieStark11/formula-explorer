@@ -1,10 +1,20 @@
 <Project Sdk="Microsoft.NET.Sdk">
-  <PropertyGroup><TargetFramework>net48</TargetFramework><OutputType>WinExe</OutputType><UseWindowsForms>true</UseWindowsForms><AssemblyName>FormulaExplorer.Setup</AssemblyName></PropertyGroup>
+  <PropertyGroup>
+    <TargetFramework>net48</TargetFramework>
+    <OutputType>WinExe</OutputType>
+    <UseWindowsForms>true</UseWindowsForms>
+    <Prefer32Bit>false</Prefer32Bit>
+    <ApplicationManifest>app.manifest</ApplicationManifest>
+    <AssemblyName>FormulaExplorer.Setup</AssemblyName>
+  </PropertyGroup>
   <ItemGroup>
+    <Compile Include="../FormulaExplorer.Uninstall/MachineInstallation.cs" Link="MachineInstallation.cs" />
     <Compile Include="../FormulaExplorer.Uninstall/UserInstallation.cs" Link="UserInstallation.cs" />
     <Compile Include="../FormulaExplorer.Uninstall/PackageFiles.cs" Link="PackageFiles.cs" />
     <Reference Include="System.IO.Compression" /><Reference Include="System.IO.Compression.FileSystem" />
-    <EmbeddedResource Include="../../artifacts/FormulaExplorer.Uninstall.exe" LogicalName="FormulaExplorer.Uninstall.exe" Condition="Exists('../../artifacts/FormulaExplorer.Uninstall.exe')" />
-    <EmbeddedResource Include="../../artifacts/payload.zip" LogicalName="payload.zip" Condition="Exists('../../artifacts/payload.zip')" />
+    <EmbeddedResource Include="../../artifacts/FormulaExplorer.Uninstall.exe" LogicalName="FormulaExplorer.Uninstall.exe" />
+    <EmbeddedResource Include="../../artifacts/payload.zip" LogicalName="payload.zip" />
+    <EmbeddedResource Include="../../artifacts/enterprise/FormulaExplorer-1.0-Enterprise.msi" LogicalName="FormulaExplorer-1.0-Enterprise.msi" />
+    <EmbeddedResource Include="../../artifacts/enterprise/FormulaExplorer-1.0-Enterprise-x86.msi" LogicalName="FormulaExplorer-1.0-Enterprise-x86.msi" />
   </ItemGroup>
 </Project>

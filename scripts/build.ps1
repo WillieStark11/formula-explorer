@@ -1,6 +1,7 @@
-param([switch]$SkipTests, [switch]$NoRestore)
+param([string]$WixPath = 'wix', [switch]$SkipTests, [switch]$NoRestore)
 $ErrorActionPreference='Stop'
 $root=Split-Path $PSScriptRoot -Parent
+$wix=(Get-Command $WixPath -CommandType Application).Source
 $env:DOTNET_CLI_HOME=Join-Path $root '.dotnet'
 $env:DOTNET_CLI_TELEMETRY_OPTOUT='1'
 $env:DOTNET_SKIP_FIRST_TIME_EXPERIENCE='1'
@@ -71,13 +72,26 @@ try {
         (Get-FileHash -LiteralPath $_.FullName -Algorithm SHA256).Hash+'  '+$_.FullName.Substring($stage.Length+1).Replace('\','/')
     } | Set-Content -LiteralPath (Join-Path $stage 'PACKAGE-SHA256.txt') -Encoding UTF8
     Compress-Archive -Path (Join-Path $stage '*') -DestinationPath (Join-Path $output 'payload.zip') -Force
+    & (Join-Path $PSScriptRoot 'build-enterprise.ps1') -WixPath $wix -NoRestore:$NoRestore
+    & (Join-Path $PSScriptRoot 'test-enterprise.ps1')
     dotnet build src/FormulaExplorer.Uninstall/FormulaExplorer.Uninstall.csproj -c Release -v minimal @restoreArguments
     if($LASTEXITCODE -ne 0){throw 'Uninstaller build failed'}
     Copy-Item -LiteralPath 'src/FormulaExplorer.Uninstall/bin/Release/net48/FormulaExplorer.Uninstall.exe' -Destination $output -Force
     dotnet build src/FormulaExplorer.Setup/FormulaExplorer.Setup.csproj -c Release -v minimal @restoreArguments
     if($LASTEXITCODE -ne 0){throw 'Installer build failed'}
-    Copy-Item -LiteralPath 'src/FormulaExplorer.Setup/bin/Release/net48/FormulaExplorer.Setup.exe' -Destination $output -Force
-    Compress-Archive -Path (Join-Path $stage '*') -DestinationPath (Join-Path $output 'FormulaExplorer-portable.zip') -Force
-    Get-FileHash (Join-Path $output 'FormulaExplorer.Setup.exe'),(Join-Path $output 'FormulaExplorer.Uninstall.exe'),(Join-Path $output 'FormulaExplorer-portable.zip') | ForEach-Object { $_.Hash+'  '+[IO.Path]::GetFileName($_.Path) } | Set-Content -LiteralPath (Join-Path $output 'SHA256SUMS.txt') -Encoding ASCII
+    $setup=Join-Path $output 'FormulaExplorer-1.0-Setup.exe'
+    $removal=Join-Path $output 'FormulaExplorer-1.0-Uninstall.exe'
+    Copy-Item -LiteralPath 'src/FormulaExplorer.Setup/bin/Release/net48/FormulaExplorer.Setup.exe' -Destination $setup -Force
+    Copy-Item -LiteralPath (Join-Path $output 'FormulaExplorer.Uninstall.exe') -Destination $removal -Force
+    $bundle=[Reflection.Assembly]::Load([IO.File]::ReadAllBytes($setup))
+    foreach($name in 'FormulaExplorer.Uninstall.exe','payload.zip','enterprise/FormulaExplorer-1.0-Enterprise.msi','enterprise/FormulaExplorer-1.0-Enterprise-x86.msi') {
+        $stream=$bundle.GetManifestResourceStream([IO.Path]::GetFileName($name))
+        if(!$stream){throw "Missing embedded component: $name"}
+        try {
+            if((Get-FileHash -InputStream $stream).Hash -ne (Get-FileHash -LiteralPath (Join-Path $output $name)).Hash){throw "Mismatch: $name"}
+        } finally { $stream.Dispose() }
+    }
+    $files=@($setup,$removal,(Join-Path $output 'enterprise/FormulaExplorer-1.0-Enterprise.msi'),(Join-Path $output 'enterprise/FormulaExplorer-1.0-Enterprise-x86.msi'))
+    Get-FileHash -LiteralPath $files | ForEach-Object { $_.Hash+'  '+[IO.Path]::GetFileName($_.Path) } | Set-Content -LiteralPath (Join-Path $output 'SHA256SUMS.txt') -Encoding ASCII
     Get-Content -LiteralPath (Join-Path $output 'SHA256SUMS.txt')
 } finally { Pop-Location }

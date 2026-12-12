@@ -1,7 +1,7 @@
 # Inspect the two MSI databases without running installation or custom actions.
 [CmdletBinding()]
 param(
-    [string]$Directory = (Join-Path (Split-Path $PSScriptRoot -Parent) 'artifacts')
+    [string]$Directory = (Join-Path (Split-Path $PSScriptRoot -Parent) 'artifacts/enterprise')
 )
 
 $ErrorActionPreference = 'Stop'

@@ -52,7 +52,7 @@ if ($manifest.Count) { throw 'Missing files listed in payload manifest' }
 $files + '</Include>' | Set-Content -LiteralPath (Join-Path $stage 'Files.wxi') -Encoding UTF8
 foreach ($arch in 'x64','x86') {
     $suffix = if ($arch -eq 'x86') { '-x86' } else { '' }
-    $msi = Join-Path $out "FormulaExplorer-1.0-Enterprise$suffix.msi"
+    $msi = Join-Path $out "enterprise/FormulaExplorer-1.0-Enterprise$suffix.msi"
     $flags = @()
     if ($SkipIce) { $flags += '-sval' }
     & $wix build (Join-Path $source 'Enterprise.wxs') -arch $arch -I $stage -I $source -d "Payload=$payload" -d "LoaderPath=$dll" -intermediateFolder (Join-Path $stage $arch) -o $msi @flags

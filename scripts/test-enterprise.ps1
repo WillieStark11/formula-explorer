@@ -50,6 +50,26 @@ function Test-EnterpriseDatabase {
     }
     if ($properties['ALLUSERS'] -ne '1') { throw 'ALLUSERS must be 1.' }
     if ($properties['ProductCode'] -ne $ProductCode) { throw "Expected ProductCode $ProductCode." }
+    $upgradeCode = '{A01AB49F-BDC8-4BAC-A901-01182329FA14}'
+    if ($properties['ProductVersion'] -ne '1.1.0' -or $properties['UpgradeCode'] -ne $upgradeCode) {
+        throw 'Unexpected release or upgrade family.'
+    }
+    $upgrades = @(Read-MsiTable $Database 'Upgrade' @('UpgradeCode', 'VersionMin', 'VersionMax', 'Attributes', 'ActionProperty'))
+    $older = @($upgrades | Where-Object { $_.UpgradeCode -eq $upgradeCode -and !$_.VersionMin -and
+        $_.VersionMax -eq '1.1.0' -and !([int]$_.Attributes -band 2) -and $_.ActionProperty -eq 'WIX_UPGRADE_DETECTED' })
+    $newer = @($upgrades | Where-Object { $_.UpgradeCode -eq $upgradeCode -and $_.VersionMin -eq '1.1.0' -and
+        !$_.VersionMax -and ([int]$_.Attributes -band 2) -and $_.ActionProperty -eq 'WIX_DOWNGRADE_DETECTED' })
+    if ($older.Count -ne 1 -or $newer.Count -ne 1) { throw 'Missing 1.0 major upgrade or downgrade detection.' }
+    $sequence = @{}
+    foreach ($row in Read-MsiTable $Database 'InstallExecuteSequence' @('Action', 'Sequence')) {
+        $sequence[$row.Action] = [int]$row.Sequence
+    }
+    if (!$sequence['FindRelatedProducts'] -or !$sequence['InstallInitialize'] -or
+        $sequence['FindRelatedProducts'] -ge $sequence['InstallInitialize'] -or
+        $sequence['RemoveExistingProducts'] -le $sequence['InstallInitialize'] -or
+        $sequence['RemoveExistingProducts'] -ge $sequence['InstallFiles']) {
+        throw 'Existing product must be removed within the installation transaction and before file replacement.'
+    }
 
     $components = @{}
     foreach ($row in Read-MsiTable $Database 'Component' @('Component', 'Attributes', 'Directory_')) {
@@ -60,18 +80,18 @@ function Test-EnterpriseDatabase {
     }
 
     $files = @{}
-    foreach ($row in Read-MsiTable $Database 'File' @('File', 'FileName', 'Component_', 'FileSize')) {
+    foreach ($row in Read-MsiTable $Database 'File' @('File', 'FileName', 'Component_', 'FileSize', 'Version')) {
         # FileName may have a short-name prefix such as FOO~1.DLL|.
         $name = ($row.FileName -split '\|')[-1]
-        if ($name -in 'FormulaExplorer.Loader.dll', 'FormulaExplorer-AddIn.xll', 'FormulaExplorer-AddIn64.xll') {
-            if ($files.ContainsKey($name) -or [int]$row.FileSize -le 0) { throw "Invalid file entry for $name." }
+        if ($name -in 'FormulaExplorer.Loader.dll', 'FormulaExplorer.dll', 'FormulaExplorer.Core.dll', 'FormulaExplorer-AddIn.xll', 'FormulaExplorer-AddIn64.xll') {
+            if ($files.ContainsKey($name) -or [int]$row.FileSize -le 0 -or $row.Version -ne '1.1.0.0') { throw "Invalid file entry for $name." }
             $files[$name] = $row
         }
     }
     $loader = $files['FormulaExplorer.Loader.dll']
     if (!$loader -or $loader.File -cne 'LoaderFile') { throw 'Missing FormulaExplorer.Loader.dll with ID LoaderFile.' }
     $loaderDirectory = $components[$loader.Component_].Directory_
-    $requiredXll = @('FormulaExplorer-AddIn.xll')
+    $requiredXll = @('FormulaExplorer-AddIn.xll','FormulaExplorer.dll','FormulaExplorer.Core.dll')
     if ($Platform -eq 'x64') { $requiredXll += 'FormulaExplorer-AddIn64.xll' }
     foreach ($name in $requiredXll) {
         if (!$files.ContainsKey($name) -or $components[$files[$name].Component_].Directory_ -ne $loaderDirectory) {
@@ -91,6 +111,7 @@ function Test-EnterpriseDatabase {
     $views = @('x86')
     if ($Platform -eq 'x64') { $views += 'x64' }
     $clsid = '{B41261BB-1BA2-483A-AAB9-A22013F52583}'
+    $assembly = 'FormulaExplorer.Loader, Version=1.1.0.0, Culture=neutral, PublicKeyToken=null'
     $server = "Software\Classes\CLSID\$clsid\InprocServer32"
     # ProgID is shared by the two views. The CLSID and Excel keys are separate.
     Assert-MsiRegistryValue ($registry.x86 + $registry.x64) 'Software\Classes\FormulaExplorer.Loader\CLSID' '' $clsid 'shared'
@@ -102,7 +123,9 @@ function Test-EnterpriseDatabase {
         Assert-MsiRegistryValue $rows $server '' 'mscoree.dll' $view
         Assert-MsiRegistryValue $rows $server 'Class' 'FormulaExplorer.Loader.ExcelLoader' $view
         Assert-MsiRegistryValue $rows $server 'CodeBase' 'file:///[#LoaderFile]' $view
-        Assert-MsiRegistryValue $rows "$server\1.0.0.0" 'CodeBase' 'file:///[#LoaderFile]' $view
+        Assert-MsiRegistryValue $rows $server 'Assembly' $assembly $view
+        Assert-MsiRegistryValue $rows "$server\1.1.0.0" 'Assembly' $assembly $view
+        Assert-MsiRegistryValue $rows "$server\1.1.0.0" 'CodeBase' 'file:///[#LoaderFile]' $view
     }
 }
 
@@ -128,7 +151,7 @@ function Test-EnterprisePackage {
 
 $installer = New-Object -ComObject WindowsInstaller.Installer
 try {
-    Test-EnterprisePackage $installer 'FormulaExplorer-1.0-Enterprise.msi' 'x64' '{4C9EE9BF-674F-455C-BF45-FB8EDB90431C}'
-    Test-EnterprisePackage $installer 'FormulaExplorer-1.0-Enterprise-x86.msi' 'x86' '{600B70C2-98A8-4FBB-8A96-118DBF6DF15C}'
+    Test-EnterprisePackage $installer 'FormulaExplorer-1.1-Enterprise.msi' 'x64' '{3D3805F4-E07C-4EA2-A9C9-32A4C8E45A57}'
+    Test-EnterprisePackage $installer 'FormulaExplorer-1.1-Enterprise-x86.msi' 'x86' '{9563FC68-1340-4FA1-9FCE-8EB84A840AFF}'
 }
 finally { [void][Runtime.InteropServices.Marshal]::FinalReleaseComObject($installer) }

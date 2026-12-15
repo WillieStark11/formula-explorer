@@ -24,10 +24,10 @@ jobs:
         run: |
           $ErrorActionPreference = 'Stop'
           $dir = (Resolve-Path 'docs/downloads').Path
-          $setup = Join-Path $dir 'FormulaExplorer-1.0-Setup.exe'
-          $uninstall = Join-Path $dir 'FormulaExplorer-1.0-Uninstall.exe'
+          $setup = Join-Path $dir 'FormulaExplorer-1.1-Setup.exe'
+          $uninstall = Join-Path $dir 'FormulaExplorer-1.1-Uninstall.exe'
           $hashes = Get-Content "$dir\SHA256SUMS.txt"
-          $packages = @('FormulaExplorer-1.0-Enterprise.msi','FormulaExplorer-1.0-Enterprise-x86.msi')
+          $packages = @('FormulaExplorer-1.1-Enterprise.msi','FormulaExplorer-1.1-Enterprise-x86.msi')
           foreach ($file in @($setup, $uninstall, (Join-Path $dir $packages[0]), (Join-Path $dir $packages[1]))) {
             $expected = (Get-FileHash $file).Hash + '  ' + [IO.Path]::GetFileName($file)
             if ($hashes -notcontains $expected) { throw "Checksum mismatch for $file" }
@@ -48,7 +48,7 @@ jobs:
             Write-Host "Identical public and embedded MSI: $name"
           }
           ./scripts/test-enterprise.ps1 -Directory $embedded
-      - name: Test silent and automatic SYSTEM setup, repeat deployment, COM and both removal paths
+      - name: Test SYSTEM setup, 1.0 to 1.1 upgrade, repeat deployment, COM and both removal paths
         shell: powershell
         run: |
           $ErrorActionPreference = 'Stop'
@@ -56,9 +56,27 @@ jobs:
             throw 'Use a disposable GitHub-hosted Windows runner.'
           }
           $dir = (Resolve-Path 'docs/downloads').Path
-          $setup = Join-Path $dir 'FormulaExplorer-1.0-Setup.exe'
-          $uninstall = Join-Path $dir 'FormulaExplorer-1.0-Uninstall.exe'
+          $setup = Join-Path $dir 'FormulaExplorer-1.1-Setup.exe'
+          $uninstall = Join-Path $dir 'FormulaExplorer-1.1-Uninstall.exe'
+          $legacySetup = Join-Path $dir 'FormulaExplorer-1.0-Setup.exe'
+          # Published 1.0 installer at 1d03214054ac2459551aee4e25caad3e58220925.
+          $legacyHash = '78b57da5da76c2e683a2fe80e796fdc2b11f6340c3679388e6acfd614fae4b9d'
+          if ((Get-FileHash -LiteralPath $legacySetup -Algorithm SHA256).Hash -ne $legacyHash) {
+            throw 'Unexpected 1.0 installer. Refusing to run the upgrade test.'
+          }
+          $legacyProduct = '{4C9EE9BF-674F-455C-BF45-FB8EDB90431C}'
+          $currentProduct = '{3D3805F4-E07C-4EA2-A9C9-32A4C8E45A57}'
           $loader = Join-Path $env:ProgramFiles 'Formula Explorer\FormulaExplorer.Loader.dll'
+          function Test-ProductCodes([string]$expectedProduct) {
+            $database = New-Object -ComObject WindowsInstaller.Installer
+            try {
+              foreach ($product in $legacyProduct,$currentProduct) {
+                $expected = if ($product -eq $expectedProduct) { 5 } else { -1 }
+                $actual = $database.ProductState($product)
+                if ($actual -ne $expected) { throw "ProductState $actual for $product, expected $expected" }
+              }
+            } finally { [void][Runtime.InteropServices.Marshal]::FinalReleaseComObject($database) }
+          }
           function Test-MachineState([int]$expected) {
             $p = Start-Process $uninstall -ArgumentList '--machine --check --quiet' -WindowStyle Hidden -Wait -PassThru
             if ($p.ExitCode -ne $expected) { throw "Unexpected machine detection code $($p.ExitCode)" }
@@ -88,24 +106,35 @@ jobs:
           }
           $probe = Join-Path $env:RUNNER_TEMP 'CheckExcelRegistration.ps1'
           @'
+          param([string]$ExpectedVersion)
           $ErrorActionPreference = 'Stop'
           $key = 'HKLM:\SOFTWARE\Microsoft\Office\Excel\Addins\FormulaExplorer.Loader'
           if ((Get-ItemProperty $key).LoadBehavior -ne 3) { throw 'LoadBehavior mismatch' }
+          $server = 'HKLM:\SOFTWARE\Classes\CLSID\{B41261BB-1BA2-483A-AAB9-A22013F52583}\InprocServer32'
+          $assembly = "FormulaExplorer.Loader, Version=$ExpectedVersion, Culture=neutral, PublicKeyToken=null"
+          if ((Get-ItemProperty -LiteralPath $server).Assembly -ne $assembly) { throw 'COM assembly version mismatch' }
+          if ($ExpectedVersion -eq '1.1.0.0' -and (Test-Path -LiteralPath "$server\1.0.0.0")) { throw 'Stale COM registration for 1.0' }
           $type = [type]::GetTypeFromProgID('FormulaExplorer.Loader', $true)
           $instance = [Activator]::CreateInstance($type)
           if (!$instance) { throw 'Cannot instantiate the loader' }
           Write-Host "COM activation passed ($([IntPtr]::Size * 8) bit)"
           '@ | Set-Content $probe -Encoding UTF8
-          function Test-MachineInstallation {
+          function Test-MachineInstallation([string]$version = '1.1.0.0') {
             Test-MachineState 1
+            if ($version -eq '1.0.0.0') { Test-ProductCodes $legacyProduct } else { Test-ProductCodes $currentProduct }
             if (!(Test-Path $loader)) { throw 'Loader missing from Program Files' }
+            foreach ($name in 'FormulaExplorer.Loader.dll','FormulaExplorer.dll','FormulaExplorer.Core.dll','FormulaExplorer-AddIn.xll','FormulaExplorer-AddIn64.xll') {
+              $file = Join-Path (Split-Path $loader -Parent) $name
+              if ([Diagnostics.FileVersionInfo]::GetVersionInfo($file).FileVersion -ne $version) { throw "Unexpected version of $name" }
+            }
             foreach ($folder in 'System32','SysWOW64') {
-              & "$env:SystemRoot\$folder\WindowsPowerShell\v1.0\powershell.exe" -NoProfile -File $probe
+              & "$env:SystemRoot\$folder\WindowsPowerShell\v1.0\powershell.exe" -NoProfile -File $probe $version
               if ($LASTEXITCODE) { throw "COM failure in $folder" }
             }
           }
           function Test-MachineClean {
             Test-MachineState 0
+            Test-ProductCodes ''
             if (Test-Path $loader) { throw 'Unexpected loader in Program Files' }
             foreach ($view in 'Registry32','Registry64') {
               $reg = [Microsoft.Win32.RegistryKey]::OpenBaseKey('LocalMachine', $view)
@@ -135,12 +164,22 @@ jobs:
             Invoke-DeploymentTest $setup '--machine --uninstall --quiet'
           }
           Test-MachineClean
+          try {
+            Invoke-DeploymentTest $legacySetup '--machine --quiet'
+            Test-MachineInstallation '1.0.0.0'
+            Invoke-DeploymentTest $setup '--machine --quiet'
+            Test-MachineInstallation
+            Write-Host 'PASS in-place upgrade from 1.0 to 1.1 under SYSTEM'
+          } finally {
+            Invoke-DeploymentTest $uninstall '--machine --quiet'
+          }
+          Test-MachineClean
           $installer = Join-Path $env:SystemRoot 'System32\msiexec.exe'
-          $msi = Join-Path $dir 'FormulaExplorer-1.0-Enterprise.msi'
+          $msi = Join-Path $dir 'FormulaExplorer-1.1-Enterprise.msi'
           Invoke-DeploymentTest $installer ('/i "' + $msi + '" ALLUSERS=1 /qn /norestart')
           try {
             Test-MachineInstallation
           } finally {
-            Invoke-DeploymentTest $installer '/x {4C9EE9BF-674F-455C-BF45-FB8EDB90431C} /qn /norestart'
+            Invoke-DeploymentTest $installer "/x $currentProduct /qn /norestart"
           }
           Test-MachineClean

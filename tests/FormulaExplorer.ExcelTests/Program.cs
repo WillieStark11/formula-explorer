@@ -33,13 +33,19 @@ internal static class Program
         if (args.Contains("--columns-check")) logName = "hidden-columns-check.log";
         if (args.Contains("--keyboard-en")) logName = "keyboard-en.log";
         if (args.Contains("--keyboard-ru")) logName = "keyboard-ru.log";
+        if (args.Contains("--qa") || args.Any(a => a.StartsWith("--v11", StringComparison.Ordinal)))
+        {
+            var qa = Path.Combine(artifacts, "qa-1.1", "logs");
+            Directory.CreateDirectory(qa);
+            logName = Path.Combine(qa, new string(args[0].Where(c => char.IsLetterOrDigit(c) || c == '-').ToArray()).TrimStart('-') + ".log");
+        }
         Console.SetOut(new StreamWriter(Path.Combine(artifacts, logName), false, new System.Text.UTF8Encoding(false)) { AutoFlush = true }); Console.SetError(Console.Out);
         try
         {
             var xll = args.FirstOrDefault(a => a.EndsWith(".xll", StringComparison.OrdinalIgnoreCase)) ?? Path.Combine(root.FullName, "src", "FormulaExplorer.AddIn", "bin", "Release", "net48", "FormulaExplorer-AddIn64.xll");
             if (!args.Any(a => a.EndsWith(".xll", StringComparison.OrdinalIgnoreCase)) && File.Exists(Path.Combine(artifacts, "build", "FormulaExplorer-AddIn64.xll"))) xll = Path.Combine(artifacts, "build", "FormulaExplorer-AddIn64.xll");
             isolated = Path.Combine(Path.GetTempPath(), "FormulaExplorer-ExcelTest-" + Guid.NewGuid().ToString("N")); CopyDirectory(Path.GetDirectoryName(xll)!, isolated); xll = Path.Combine(isolated, Path.GetFileName(xll));
-            if (args.Contains("--depth-demo") || args.Contains("--depth-check") || args.Contains("--hidden-check") ||
+            if (args.Contains("--v11-synthetic") || args.Contains("--depth-demo") || args.Contains("--depth-check") || args.Contains("--hidden-check") ||
                 args.Contains("--columns-check") || args.Contains("--math-check") && !args.Contains("--baseline"))
             {
                 File.Copy(typeof(WindowProbe).Assembly.Location, Path.Combine(isolated, "WindowProbe.dll"));
@@ -50,6 +56,28 @@ internal static class Program
                 xml.Save(dna);
             }
             excel = new Excel.Application { Visible = interactive, DisplayAlerts = false }; Console.WriteLine("Excel " + excel.Version + " HWND " + excel.Hwnd);
+            if (args.Any(a => a.StartsWith("--v11", StringComparison.Ordinal)))
+            {
+                var modelPath = args.FirstOrDefault(a => a.EndsWith(".xlsx", StringComparison.OrdinalIgnoreCase));
+                if (modelPath != null)
+                {
+                    var path = Path.Combine(isolated, "Model.xlsx");
+                    File.Copy(modelPath, path);
+                    workbook = excel.Workbooks.Open(path, UpdateLinks: 0, ReadOnly: true, AddToMru: false);
+                }
+                else workbook = excel.Workbooks.Add();
+                excel.Visible = true;
+                workbook.Activate();
+                Assert(excel.RegisterXLL(xll), "RegisterXLL");
+                var startup = Stopwatch.StartNew();
+                while ((string)excel.Run("FormulaExplorer_Diagnostics") == "not initialized" && startup.Elapsed.TotalSeconds < 15) Pump(50);
+                excel.Run("FormulaExplorer_TestMode");
+                if (args.Contains("--v11-accuracy")) FormulaAccuracyRegression.Run(excel, workbook);
+                else TraceV11.Run(excel, workbook, args[0]);
+                if (args.Contains("--v11-synthetic") && File.Exists(Path.Combine(isolated, "trace-preview.png")))
+                    File.Copy(Path.Combine(isolated, "trace-preview.png"), Path.Combine(artifacts, "qa-1.1", "active-branch.png"), true);
+                return 0;
+            }
             if (args.Contains("--keyboard-en") || args.Contains("--keyboard-ru"))
             {
                 workbook = excel.Workbooks.Add();
@@ -99,7 +127,7 @@ internal static class Program
                 {
                     ArithmeticComparison.Check(excel, workbook, args.Contains("--baseline"));
                     if (!args.Contains("--baseline"))
-                        File.Copy(Path.Combine(isolated, "trace-preview.png"), Path.Combine(artifacts, "trace-arithmetic-D14.png"), true);
+                        File.Copy(Path.Combine(isolated, "trace-preview.png"), Path.Combine(artifacts, args.Contains("--qa") ? "qa-1.1/trace-arithmetic-D14.png" : "trace-arithmetic-D14.png"), true);
                 }
                 return 0;
             }
@@ -110,7 +138,7 @@ internal static class Program
                 excel.Visible = true;
                 Assert(excel.RegisterXLL(Path.GetFullPath(xll)), "RegisterXLL"); Pump(500); excel.Run("FormulaExplorer_TestMode");
                 DepthComparison.Check(excel, workbook);
-                File.Copy(Path.Combine(isolated, "trace-preview.png"), Path.Combine(artifacts, "trace-by-sheet.png"), true);
+                File.Copy(Path.Combine(isolated, "trace-preview.png"), Path.Combine(artifacts, args.Contains("--qa") ? "qa-1.1/trace-by-sheet.png" : "trace-by-sheet.png"), true);
                 if (args.Contains("--depth-demo")) DepthComparison.Inspect(excel, workbook, artifacts);
                 return 0;
             }
@@ -253,6 +281,9 @@ internal static class Program
             Assert(((string)excel.Run("FormulaExplorer_TraceState")).Contains(";2:"), "Right arrow loads deeper precedents only on request");
             excel.Run("FormulaExplorer_TraceKey", 27); Pump(300);
             Assert(((string)excel.Run("FormulaExplorer_PrivacyState")).Contains("requested=False;cells=0"), "Closing trace clears index memory");
+            // The inspected IF returns an average from the other sheet.
+            // Esc on that sheet keeps the inspected range in version 1.1.
+            model.Activate();
             model.Range["A1"].Select(); excel.Run("FormulaExplorer_Dependents"); WaitIndex(excel,30);
             Assert((string)excel.Run("FormulaExplorer_TraceMode") == "Dependents", "Dependents mode routed independently");
             Pump(400); Assert(!((string)excel.Run("FormulaExplorer_TraceState")).Contains(";2:"), "Dependents also opens only one level");

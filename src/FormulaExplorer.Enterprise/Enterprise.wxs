@@ -1,17 +1,17 @@
 <Wix xmlns="http://wixtoolset.org/schemas/v4/wxs">
   <?if $(sys.BUILDARCH) = x64 ?>
-    <?define ProductId = "{4C9EE9BF-674F-455C-BF45-FB8EDB90431C}" ?>
+    <?define ProductId = "{3D3805F4-E07C-4EA2-A9C9-32A4C8E45A57}" ?>
     <?define PF = "ProgramFiles64Folder" ?>
   <?else?>
-    <?define ProductId = "{600B70C2-98A8-4FBB-8A96-118DBF6DF15C}" ?>
+    <?define ProductId = "{9563FC68-1340-4FA1-9FCE-8EB84A840AFF}" ?>
     <?define PF = "ProgramFilesFolder" ?>
   <?endif?>
   <?define Clsid = "{B41261BB-1BA2-483A-AAB9-A22013F52583}" ?>
-  <?define AssemblyName = "FormulaExplorer.Loader, Version=1.0.0.0, Culture=neutral, PublicKeyToken=null" ?>
+  <?define AssemblyName = "FormulaExplorer.Loader, Version=$(var.LoaderVersion), Culture=neutral, PublicKeyToken=null" ?>
   <Package Name="Formula Explorer Enterprise" Manufacturer="Formula Explorer"
-           Version="1.0.0" ProductCode="$(var.ProductId)" UpgradeCode="{A01AB49F-BDC8-4BAC-A901-01182329FA14}"
+           Version="1.1.0" ProductCode="$(var.ProductId)" UpgradeCode="{A01AB49F-BDC8-4BAC-A901-01182329FA14}"
            Scope="perMachine" InstallerVersion="500" Language="1033">
-    <MajorUpgrade DowngradeErrorMessage="A newer version of Formula Explorer is already installed." />
+    <MajorUpgrade Schedule="afterInstallInitialize" DowngradeErrorMessage="A newer version of Formula Explorer is already installed." />
     <MediaTemplate EmbedCab="yes" CompressionLevel="high" />
     <Property Id="MSIRESTARTMANAGERCONTROL" Value="Disable" />
     <Property Id="ARPNOMODIFY" Value="1" />

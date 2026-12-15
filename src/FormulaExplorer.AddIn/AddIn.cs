@@ -60,6 +60,7 @@ namespace FormulaExplorer.AddIn
         [ExcelFunction(Name = "FormulaExplorer_TraceFocus", IsHidden = true, IsMacroType = true)] public static string TraceFocus() => Current?.TraceFocus ?? "closed";
         [ExcelFunction(Name = "FormulaExplorer_TraceMode", IsHidden = true, IsMacroType = true)] public static string TraceMode() => Current?.TraceMode ?? "closed";
         [ExcelFunction(Name = "FormulaExplorer_TraceKey", IsHidden = true, IsMacroType = true)] public static string TraceKey(int key) { Current?.TraceKey(key); return Current?.TraceState ?? "closed"; }
+        [ExcelFunction(Name = "FormulaExplorer_TraceDetails", IsHidden = true, IsMacroType = true)] public static string TraceDetails() => Current?.TraceDetails ?? "closed";
         [ExcelFunction(Name = "FormulaExplorer_TraceState", IsHidden = true, IsMacroType = true)] public static string TraceState() => Current?.TraceState ?? "closed";
         [ExcelFunction(Name = "FormulaExplorer_ResizeTrace", IsHidden = true, IsMacroType = true)] public static string ResizeTrace(double width, double height) { Current?.ResizeTrace(width, height); return Current?.TraceState ?? "closed"; }
         [ExcelFunction(Name = "FormulaExplorer_OverlayState", IsHidden = true, IsMacroType = true)] public static string OverlayState() { Current?.Overlay.Render(); return Current?.Overlay.DiagnosticState ?? "closed"; }
@@ -96,7 +97,7 @@ namespace FormulaExplorer.AddIn
         public static string TryAutoFit() { try{Current?.Clipboard.AutoFitColumns();return "OK";}catch(Exception ex){return "REJECT: "+ex.Message;} }
         [ExcelFunction(Name = "FormulaExplorer_TestViewRoundTrip", IsHidden = true, IsMacroType = true)]
         public static string TestViewRoundTrip(string address)
-        { var r=Current;if(r==null)return "closed";var before=r.Excel.CaptureView();Navigate(address);r.Excel.Restore(before);var after=r.Excel.CaptureView();string View(ViewOrigin v)=>v.Cell.Location+" pane="+v.ActivePane+" rows="+string.Join(",",v.PaneRows)+" cols="+string.Join(",",v.PaneColumns);return before.Cell.Equals(after.Cell) && before.ActivePane==after.ActivePane && before.PaneRows.SequenceEqual(after.PaneRows) && before.PaneColumns.SequenceEqual(after.PaneColumns)?"OK":View(before)+" => "+View(after); }
+        { var r=Current;if(r==null)return "closed";using var before=r.Excel.CaptureView();Navigate(address);r.Excel.Restore(before);using var after=r.Excel.CaptureView();string View(ViewOrigin v)=>v.Cell.Location+" pane="+v.ActivePane+" rows="+string.Join(",",v.PaneRows)+" cols="+string.Join(",",v.PaneColumns);return before.Cell.Equals(after.Cell) && before.ActivePane==after.ActivePane && before.PaneRows.SequenceEqual(after.PaneRows) && before.PaneColumns.SequenceEqual(after.PaneColumns)?"OK":View(before)+" => "+View(after); }
         [ExcelFunction(Name = "FormulaExplorer_Inspect", IsHidden = true, IsMacroType = true)]
         public static string Inspect(string formula, string address)
         {
@@ -117,6 +118,7 @@ namespace FormulaExplorer.AddIn
         public override string GetCustomUI(string ribbonId)
         { using (var stream = typeof(Ribbon).Assembly.GetManifestResourceStream("FormulaExplorer.AddIn.Ribbon.xml") ?? typeof(Ribbon).Assembly.GetManifestResourceStream("FormulaExplorer.Ribbon.xml")) { if (stream == null) return ""; using (var reader = new StreamReader(stream)) return reader.ReadToEnd(); } }
         public void OnLoad(IRibbonUI ui) { Ui = ui; }
+        public string GetVersion(IRibbonControl control) => "Версия " + typeof(Ribbon).Assembly.GetName().Version.ToString(2);
         public object GetCommandImage(IRibbonControl control) => RibbonImages.Get(control.Id);
         public void OnCommand(IRibbonControl control)
         {
@@ -143,8 +145,8 @@ namespace FormulaExplorer.AddIn
         {
             switch (control.Id)
             {
-                case "Precedents": return "Разобрать формулу выбранной ячейки и перейти к её аргументам и источникам. Стрелки управляют деревом; Esc возвращает к исходной ячейке.";
-                case "Dependents": return "Найти формулы, которые ссылаются на выбранную ячейку, во всех открытых книгах этого Excel. Результаты появятся автоматически по завершении поиска.";
+                case "Precedents": return "Разобрать формулу или найти источники всего выделения. На исходном листе Esc возвращает выделение, на другом сохраняет текущую позицию.";
+                case "Dependents": return "Найти формулы, которые ссылаются на выделенные ячейки, во всех открытых книгах этого Excel. Результаты появятся автоматически по завершении поиска.";
                 case "ExactPaste": return "После обычного Ctrl+C вставить формулы без смещения ссылок. Константы и пустые ячейки переносятся; оформление назначения сохраняется.";
                 case "NumberFormat": return "Тысячи разделяются пробелом, отрицательные числа — в скобках, ноль — тире. Без десятичных знаков; исходные значения сохраняются. Доступна отмена.";
                 case "AutoFitColumns": return "Подобрать ширину по содержимому выделенного диапазона. Если выбрана одна ячейка — по содержимому всего листа. Доступна отмена.";
@@ -194,6 +196,7 @@ namespace FormulaExplorer.AddIn
         internal void TraceKey(int key) => _trace?.QueueKey(key);
         internal string TraceFocus => _trace?.FocusDiagnostic ?? "closed";
         internal string TraceMode => _trace == null ? "closed" : _trace.NeedsIndex ? "Dependents" : "Precedents";
+        internal string TraceDetails => _testSettings ? _trace?.DiagnosticDetails ?? "closed" : "disabled";
         internal string TraceState => _trace?.DiagnosticState ?? "closed";
         internal void ResizeTrace(double width, double height) => _trace?.ResizeForDiagnostics(width, height);
         private bool _disposed;
@@ -215,7 +218,7 @@ namespace FormulaExplorer.AddIn
 
         }
         private void OnIndexChanged() { try { Ribbon.Ui?.Invalidate(); } catch (COMException) { } }
-        private void WorkbookOpen(Excel.Workbook book) { Excel.NotifyMutation(); Index.Invalidate(); Overlay.Invalidate(); }
+        private void WorkbookOpen(Excel.Workbook book) { Excel.NotifyMutation(); _trace?.DataChanged(); Index.Invalidate(); Overlay.Invalidate(); }
         internal bool PrepareSaveCommand(string command)
         {
             var trace = _trace;
@@ -231,7 +234,7 @@ namespace FormulaExplorer.AddIn
             }));
             return true;
         }
-        private void WorkbookClosing(Excel.Workbook book, ref bool cancel) { try { if (_trace?.VisibilityPreview.Restore() == false) { cancel = true; return; } _trace?.Close(); Clipboard.Forget(); ForgetMetadata(); Index.Forget(); Overlay.BeforeClose(book); } catch(Exception ex) { cancel=true;Log.Write("Restore before close",ex);MessageBox.Show("Не удалось восстановить вид книги. Закрытие остановлено: "+ex.Message,"Formula Explorer");return; } Excel.NotifyMutation(); Index.Invalidate(); Overlay.Invalidate(); }
+        private void WorkbookClosing(Excel.Workbook book, ref bool cancel) { try { if (_trace?.VisibilityPreview.Restore() == false) { cancel = true; return; } _trace?.Close(); if (_trace != null) { cancel = true; return; } Clipboard.Forget(); ForgetMetadata(); Index.Forget(); Overlay.BeforeClose(book); } catch(Exception ex) { cancel=true;Log.Write("Restore before close",ex);MessageBox.Show("Не удалось восстановить вид книги. Закрытие остановлено: "+ex.Message,"Formula Explorer");return; } Excel.NotifyMutation(); Index.Invalidate(); Overlay.Invalidate(); }
         private void WorkbookSaving(Excel.Workbook book, bool saveAsUi, ref bool cancel)
         {
             try
@@ -252,10 +255,10 @@ namespace FormulaExplorer.AddIn
         }
         private void WorkbookSaved(Excel.Workbook book, bool success)
         { var renamed=Overlay.AfterSave(book); if(renamed!=null && _trace!=null && StringComparer.OrdinalIgnoreCase.Equals(_trace.SourceBook,renamed))_trace.Close(); if (success && !Index.Books.Any(b => StringComparer.OrdinalIgnoreCase.Equals(b.Id, book.FullName))) Index.Invalidate(); }
-        private void NewSheet(Excel.Workbook book, object sheet) { Excel.NotifyMutation(); Index.Invalidate(); Overlay.Invalidate(); }
+        private void NewSheet(Excel.Workbook book, object sheet) { Excel.NotifyMutation(); _trace?.DataChanged(); Index.Invalidate(); Overlay.Invalidate(); }
         private void Activated(object sheet) { Overlay.Invalidate(); OnIndexChanged(); }
         private void SheetChanged(object sheet, Excel.Range target)
-        { Clipboard.Forget(); Excel.NotifyMutation(); try { var r = Excel.Ref(target); Index.Invalidate(Index.HasDynamicReferences || r.C1 == 1 && r.C2 == 16384 || r.R1 == 1 && r.R2 == 1048576 ? null : r); } catch { Index.Invalidate(); } Overlay.Invalidate(); }
+        { Clipboard.Forget(); Excel.NotifyMutation(); _trace?.DataChanged(); try { var r = Excel.Ref(target); Index.Invalidate(Index.HasDynamicReferences || r.C1 == 1 && r.C2 == 16384 || r.R1 == 1 && r.R2 == 1048576 ? null : r); } catch { Index.Invalidate(); } Overlay.Invalidate(); }
         private void Calculated(object sheet)
         {
             Excel.NotifyMutation(calculationOnly: true);
@@ -280,6 +283,7 @@ namespace FormulaExplorer.AddIn
             if (id == CommandId.Precedents || id == CommandId.Dependents)
             {
                 _trace?.Close();
+                if (_trace != null) return;
                 CheckMetadata();
                 // Metadata must be available even before the background index starts.
                 _trace = new TraceWindow(Excel, Overlay, new TraceBuilder(Excel, Parser, Evaluation.CreateSession(), Index), Index, Settings, SaveSettings, id == CommandId.Dependents);

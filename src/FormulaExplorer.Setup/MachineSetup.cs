@@ -8,8 +8,8 @@ using System.Windows.Forms;
 
 internal static class MachineSetup
 {
-    private const string X64 = "FormulaExplorer-1.0-Enterprise.msi";
-    private const string X86 = "FormulaExplorer-1.0-Enterprise-x86.msi";
+    private static readonly string X64 = "FormulaExplorer-" + Application.ProductVersion + "-Enterprise.msi";
+    private static readonly string X86 = "FormulaExplorer-" + Application.ProductVersion + "-Enterprise-x86.msi";
 
     private static Stream OpenPackage(string name)
         => Assembly.GetExecutingAssembly().GetManifestResourceStream(name)
@@ -29,7 +29,9 @@ internal static class MachineSetup
     {
         if (!identity.IsSystem && !new WindowsPrincipal(identity).IsInRole(WindowsBuiltInRole.Administrator))
             return Program.Report(5, "Для установки или удаления на всём компьютере нужны права администратора.", quiet);
-        if (MachineInstallation.IsInstalled() != uninstall)
+        // A 1.0 installation is eligible for the MSI major upgrade. Only the
+        // current ProductCode makes a repeated deployment a no-op.
+        if (uninstall ? !MachineInstallation.IsInstalled() : MachineInstallation.IsCurrentInstalled())
             return Program.Report(0, uninstall ? "Общая установка отсутствует." : "Formula Explorer уже установлен для всех пользователей.", quiet);
         if (Process.GetProcessesByName("EXCEL").Length != 0)
             return Program.Report(1618, "Закройте Excel во всех сеансах и повторите операцию.", quiet);
@@ -38,7 +40,7 @@ internal static class MachineSetup
             MessageBoxButtons.YesNo, MessageBoxIcon.Question, MessageBoxDefaultButton.Button2) != DialogResult.Yes) return 1602;
 
         int result = uninstall ? MachineInstallation.Uninstall() : Install();
-        if (result == 0 && MachineInstallation.IsInstalled() == uninstall)
+        if (result == 0 && (uninstall ? MachineInstallation.IsInstalled() : !MachineInstallation.IsCurrentInstalled()))
             return Program.Report(1603, "Windows Installer не подтвердил изменение состояния установки.", quiet);
         if (result == 0) return Program.Report(0, uninstall ? "Надстройка удалена." : "Надстройка установлена для всех пользователей.", quiet);
         if (result == 3010) return Program.Report(result, "Требуется перезагрузка Windows.", quiet);

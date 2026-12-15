@@ -29,7 +29,7 @@
     if (!event.isTrusted) return;
     const link = event.target instanceof Element ? event.target.closest('a[download]') : null;
     if (!link) return;
-    const setup = new URL('downloads/FormulaExplorer-1.0-Setup.exe', document.baseURI);
+    const setup = new URL('downloads/FormulaExplorer-1.1-Setup.exe', document.baseURI);
     if (link.href === setup.href) send('download', setup.pathname.split('/').pop());
   });
 })();

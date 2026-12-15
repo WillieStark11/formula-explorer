@@ -14,7 +14,7 @@ internal static class UserInstallation
     internal const string FileName = "FormulaExplorer.Uninstall.exe";
     private static readonly StringComparer Paths = StringComparer.OrdinalIgnoreCase;
     private static readonly Regex OpenName = new Regex(@"^OPEN([1-9][0-9]*)?$", RegexOptions.IgnoreCase | RegexOptions.CultureInvariant);
-    // Fixed names from the 0.5.7, 0.5.8 and 1.0 packages. Never use a profile's
+    // Fixed names from the 0.5.7, 0.5.8, 1.0 and 1.1 packages. Never use a profile's
     // manifest, install path or uninstall command to choose files to delete.
     private static readonly string[] InstalledFiles =
     {

@@ -353,7 +353,7 @@ internal static class HiddenColumnsComparison
         OpenTrace("E7", true); DownTo("X12");
         CheckVisibleBlocks("U","V","W","X","Y","Z","AA","AB","AC");
         CheckEqual(!RowHidden(12) && !RowHidden(13), "Dependents opens hidden rows and nested columns together");
-        Close(0, "E7");
+        Close(0, "X12");
 
         OpenTrace("E6"); Key(40); Key(39);
         Wait(() => State().Contains(";2:"), "expand SUM");
@@ -388,8 +388,9 @@ internal static class HiddenColumnsComparison
         Wait(() => ((Excel.Worksheet)app.ActiveSheet).Name == other.Name && !(bool)other.Range["F8"].EntireColumn.Hidden &&
             !(bool)other.Range["J8"].EntireColumn.Hidden, "mixed range on other sheet, summaries on left, row 1 hidden");
         CheckSheetSize(other, otherStandardWidth, otherVisibleWidth, "after cross-sheet navigation");
-        Close(27, "E20");
-        CheckSheetSize(other, otherStandardWidth, otherVisibleWidth, "after returning to origin");
+        Close(27, "D8");
+        CheckEqual(((Excel.Worksheet)app.ActiveSheet).Name == other.Name, "Esc retains the cross-sheet destination");
+        CheckSheetSize(other, otherStandardWidth, otherVisibleWidth, "after closing on destination sheet");
         CheckEqual(HiddenColumns(other) == otherBaseline && (bool)other.Range["A1"].EntireRow.Hidden, "other sheet outline restored");
         CheckEqual(!book.Saved, "tracing preserves unsaved user edits");
         book.Save();

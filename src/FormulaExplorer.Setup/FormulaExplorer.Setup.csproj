@@ -14,7 +14,7 @@
     <Reference Include="System.IO.Compression" /><Reference Include="System.IO.Compression.FileSystem" />
     <EmbeddedResource Include="../../artifacts/FormulaExplorer.Uninstall.exe" LogicalName="FormulaExplorer.Uninstall.exe" />
     <EmbeddedResource Include="../../artifacts/payload.zip" LogicalName="payload.zip" />
-    <EmbeddedResource Include="../../artifacts/enterprise/FormulaExplorer-1.0-Enterprise.msi" LogicalName="FormulaExplorer-1.0-Enterprise.msi" />
-    <EmbeddedResource Include="../../artifacts/enterprise/FormulaExplorer-1.0-Enterprise-x86.msi" LogicalName="FormulaExplorer-1.0-Enterprise-x86.msi" />
+    <EmbeddedResource Include="../../artifacts/enterprise/FormulaExplorer-$(Version)-Enterprise.msi" LogicalName="FormulaExplorer-$(Version)-Enterprise.msi" />
+    <EmbeddedResource Include="../../artifacts/enterprise/FormulaExplorer-$(Version)-Enterprise-x86.msi" LogicalName="FormulaExplorer-$(Version)-Enterprise-x86.msi" />
   </ItemGroup>
 </Project>

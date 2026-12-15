@@ -5,7 +5,7 @@ using System.IO;
 using System.Linq;
 using FormulaExplorer.Core;
 
-internal static class Program
+internal static partial class Program
 {
     private static int _assertions;
     private static readonly FormulaAdapter Parser = new FormulaAdapter();
@@ -18,6 +18,7 @@ internal static class Program
             ParseTests(); Console.WriteLine("PASS parser / spans / references");
             MetadataTests(); Console.WriteLine("PASS metadata / names / tables / 3D");
             CandidateTests(); Console.WriteLine("PASS conservative target filtering");
+            SelectionDependencyTests(); Console.WriteLine("PASS mixed selections / formula families / dependency diagnostics");
             MapTests(); Console.WriteLine("PASS map / exact formula normalization");
             SettingsTests(); Console.WriteLine("PASS shortcuts / persistence");
             CriteriaTests(); Console.WriteLine("PASS criteria / wildcards");

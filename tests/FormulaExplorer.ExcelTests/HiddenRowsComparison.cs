@@ -147,7 +147,7 @@ internal static class HiddenRowsComparison
         OpenTrace("E4"); DownTo("B8");
         app.Run("DepthTest_TraceView", "close");
         Wait(() => (string)app.Run("FormulaExplorer_TraceState") == "closed", "window close");
-        Require(Hidden(sheet) == baseline && app.ActiveCell.Address[false,false] == "E4", "window close restores rows and original address");
+        Require(Hidden(sheet) == baseline && app.ActiveCell.Address[false,false] == "B8", "window close restores rows and retains the inspected address");
         OpenTrace("E7", true); DownTo("C24"); Close(27);
         OpenTrace("E4"); DownTo("B8");
         try { book.Save(); } catch (COMException) { }
@@ -166,7 +166,14 @@ internal static class HiddenRowsComparison
         OpenTrace("E10"); Key(40);
         Wait(() => ((Excel.Worksheet)app.ActiveSheet).Name == "Other" && !(bool)other.Range["B13"].EntireRow.Hidden &&
             !(bool)other.Range["B16"].EntireRow.Hidden, "mixed range on another sheet with column A hidden");
-        Close(27); Require(Hidden(other) == otherBefore && ((Excel.Worksheet)app.ActiveSheet).Name == sheet.Name, "cross-sheet group above and manual row restored");
+        Close(27); Require(Hidden(other) == otherBefore && ((Excel.Worksheet)app.ActiveSheet).Name == other.Name &&
+            app.ActiveCell.Address[false,false] == "B11", "Esc retains cross-sheet destination and restores all hidden rows");
+        other.Range["F13"].Formula = "='" + sheet.Name.Replace("'", "''") + "'!F10";
+        OpenTrace("F10", true); Key(40);
+        Wait(() => ((Excel.Worksheet)app.ActiveSheet).Name == other.Name && app.ActiveCell.Address[false,false] == "F13" &&
+            !(bool)other.Range["F13"].EntireRow.Hidden, "cross-sheet dependent in hidden row");
+        Close(27); Require(Hidden(other) == otherBefore && ((Excel.Worksheet)app.ActiveSheet).Name == other.Name &&
+            app.ActiveCell.Address[false,false] == "F13", "Esc retains the cross-sheet dependent and restores the group");
         sheet.Range["B4"].Value2 = 400d;
         OpenTrace("E4"); DownTo("B8"); Close(27);
         Require(!book.Saved && (double)sheet.Range["B4"].Value2 == 400d, "pre-existing edit remains unsaved");

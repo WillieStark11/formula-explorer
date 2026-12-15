@@ -79,19 +79,25 @@ try {
     Copy-Item -LiteralPath 'src/FormulaExplorer.Uninstall/bin/Release/net48/FormulaExplorer.Uninstall.exe' -Destination $output -Force
     dotnet build src/FormulaExplorer.Setup/FormulaExplorer.Setup.csproj -c Release -v minimal @restoreArguments
     if($LASTEXITCODE -ne 0){throw 'Installer build failed'}
-    $setup=Join-Path $output 'FormulaExplorer-1.0-Setup.exe'
-    $removal=Join-Path $output 'FormulaExplorer-1.0-Uninstall.exe'
+    $setup=Join-Path $output "FormulaExplorer-$productVersion-Setup.exe"
+    $removal=Join-Path $output "FormulaExplorer-$productVersion-Uninstall.exe"
     Copy-Item -LiteralPath 'src/FormulaExplorer.Setup/bin/Release/net48/FormulaExplorer.Setup.exe' -Destination $setup -Force
     Copy-Item -LiteralPath (Join-Path $output 'FormulaExplorer.Uninstall.exe') -Destination $removal -Force
+    foreach($exe in $setup,$removal) {
+        if ([Diagnostics.FileVersionInfo]::GetVersionInfo($exe).ProductVersion -ne $productVersion) {
+            throw "Release version mismatch: $exe"
+        }
+    }
     $bundle=[Reflection.Assembly]::Load([IO.File]::ReadAllBytes($setup))
-    foreach($name in 'FormulaExplorer.Uninstall.exe','payload.zip','enterprise/FormulaExplorer-1.0-Enterprise.msi','enterprise/FormulaExplorer-1.0-Enterprise-x86.msi') {
+    $packages=@("enterprise/FormulaExplorer-$productVersion-Enterprise.msi","enterprise/FormulaExplorer-$productVersion-Enterprise-x86.msi")
+    foreach($name in @('FormulaExplorer.Uninstall.exe','payload.zip') + $packages) {
         $stream=$bundle.GetManifestResourceStream([IO.Path]::GetFileName($name))
         if(!$stream){throw "Missing embedded component: $name"}
         try {
             if((Get-FileHash -InputStream $stream).Hash -ne (Get-FileHash -LiteralPath (Join-Path $output $name)).Hash){throw "Mismatch: $name"}
         } finally { $stream.Dispose() }
     }
-    $files=@($setup,$removal,(Join-Path $output 'enterprise/FormulaExplorer-1.0-Enterprise.msi'),(Join-Path $output 'enterprise/FormulaExplorer-1.0-Enterprise-x86.msi'))
+    $files=@($setup,$removal,(Join-Path $output $packages[0]),(Join-Path $output $packages[1]))
     Get-FileHash -LiteralPath $files | ForEach-Object { $_.Hash+'  '+[IO.Path]::GetFileName($_.Path) } | Set-Content -LiteralPath (Join-Path $output 'SHA256SUMS.txt') -Encoding ASCII
     Get-Content -LiteralPath (Join-Path $output 'SHA256SUMS.txt')
 } finally { Pop-Location }

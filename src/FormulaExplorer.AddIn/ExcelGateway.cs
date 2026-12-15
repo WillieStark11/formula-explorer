@@ -20,14 +20,24 @@ namespace FormulaExplorer.AddIn
         public string Formula = "";
         public object? Value;
         public string Text = "";
+        public string NumberFormat = "General";
     }
-    internal sealed class ViewOrigin
+    internal sealed class ViewOrigin : IDisposable
     {
         public CellRef Cell = null!;
+        public List<RangeRef> Ranges = new List<RangeRef>();
+        // Excel keeps these two ranges in sync with renames and inserted rows.
+        // Never pass them to a worker thread or retain them after the trace closes.
+        internal Excel.Range? SelectionAnchor, ActiveAnchor;
         public int ScrollRow, ScrollColumn;
         public int WindowHwnd;
         public int ActivePane;
         public int[] PaneRows = Array.Empty<int>(), PaneColumns = Array.Empty<int>();
+        public void Dispose()
+        {
+            Com.Release(ActiveAnchor); ActiveAnchor = null;
+            Com.Release(SelectionAnchor); SelectionAnchor = null;
+        }
     }
     internal sealed class ExcelGateway
     {
@@ -40,18 +50,41 @@ namespace FormulaExplorer.AddIn
         public void AssertThread() { if (Thread.CurrentThread.ManagedThreadId != _thread) throw new InvalidOperationException("Excel COM must stay on its owning STA thread."); }
         public bool Ready { get { AssertThread(); try { return App.Ready && App.Interactive && App.CalculationState == Excel.XlCalculationState.xlDone; } catch (COMException) { return false; } } }
         public CellRef ActiveCell()
-        { AssertThread(); var r = App.ActiveCell; try { return Ref(r).First; } finally { Com.Release(r); } }
+        {
+            AssertThread();
+            var r = App.ActiveCell ?? throw new InvalidOperationException("Выберите ячейку на листе.");
+            try { return Ref(r).First; } finally { Com.Release(r); }
+        }
         public RangeRef Selection()
         {
             AssertThread(); var selected = App.Selection as Excel.Range;
             if (selected == null) throw new InvalidOperationException("Выберите ячейку или прямоугольный диапазон.");
-            try { if (selected.Areas.Count != 1) throw new InvalidOperationException("Нужен один прямоугольный диапазон."); return Ref(selected); } finally { Com.Release(selected); }
+            try
+            {
+                var areas = selected.Areas;
+                try { if (areas.Count != 1) throw new InvalidOperationException("Нужен один прямоугольный диапазон."); }
+                finally { Com.Release(areas); }
+                return Ref(selected);
+            }
+            finally { Com.Release(selected); }
         }
         public RangeRef Ref(Excel.Range range)
         {
             var sheet = (Excel.Worksheet)range.Worksheet; var book = (Excel.Workbook)sheet.Parent;
-            try { return new RangeRef(book.FullName, sheet.Name, range.Row, range.Column, range.Row + range.Rows.Count - 1, range.Column + range.Columns.Count - 1); }
+            try { return Bounds(range, book.FullName, sheet.Name); }
             finally { Com.Release(book); Com.Release(sheet); }
+        }
+        private static RangeRef Bounds(Excel.Range range, string book, string sheet)
+        {
+            int row = range.Row, column = range.Column;
+            var rows = range.Rows;
+            try
+            {
+                var columns = range.Columns;
+                try { return new RangeRef(book, sheet, row, column, row + rows.Count - 1, column + columns.Count - 1); }
+                finally { Com.Release(columns); }
+            }
+            finally { Com.Release(rows); }
         }
         public Excel.Range SpecialCellsReadOnly(Excel.Range range, Excel.XlCellType type)
         {
@@ -80,7 +113,18 @@ namespace FormulaExplorer.AddIn
         { var sheet = Sheet(reference.Book, reference.Sheet); try { return sheet.Range[reference.Address]; } finally { Com.Release(sheet); } }
         public CellSnapshot Read(CellRef cell)
         {
-            AssertThread(); var r = Range(cell.AsRange()); try { return new CellSnapshot { Cell = cell, Formula = r.HasFormula is bool hasFormula && hasFormula ? GetFormula(r) as string ?? "" : "", Value = r.Value2, Text = Convert.ToString(r.Text, CultureInfo.CurrentCulture) ?? "" }; } finally { Com.Release(r); }
+            AssertThread(); var r = Range(cell.AsRange());
+            try
+            {
+                var value = r.Value2;
+                return new CellSnapshot
+                {
+                    Cell = cell, Formula = r.HasFormula is bool hasFormula && hasFormula ? GetFormula(r) as string ?? "" : "",
+                    Value = value, Text = Convert.ToString(r.Text, CultureInfo.CurrentCulture) ?? "",
+                    NumberFormat = value is double ? r.NumberFormat as string ?? "General" : "General"
+                };
+            }
+            finally { Com.Release(r); }
         }
         public object? Value(RangeRef reference)
         { var r = Range(reference); try { return r.Value2; } finally { Com.Release(r); } }
@@ -94,17 +138,62 @@ namespace FormulaExplorer.AddIn
         { try { ((dynamic)range).Formula2 = data; } catch (COMException e) when (Com.MissingMember(e)) { range.Formula = data; } catch (Microsoft.CSharp.RuntimeBinder.RuntimeBinderException) { range.Formula = data; } }
         public ViewOrigin CaptureView()
         {
+            AssertThread();
             var window=App.ActiveWindow;
+            var origin = new ViewOrigin();
             try
             {
-                var origin=new ViewOrigin{Cell=ActiveCell(),ScrollRow=window.ScrollRow,ScrollColumn=window.ScrollColumn,WindowHwnd=window.Hwnd};
+                origin.SelectionAnchor = App.Selection as Excel.Range
+                    ?? throw new InvalidOperationException("Выберите ячейку или диапазон ячеек.");
+                origin.ActiveAnchor = App.ActiveCell;
+                UpdateOrigin(origin);
+                origin.ScrollRow=window.ScrollRow;origin.ScrollColumn=window.ScrollColumn;origin.WindowHwnd=window.Hwnd;
                 var active=window.ActivePane;try{origin.ActivePane=active.Index;}finally{Com.Release(active);}
                 var panes=window.Panes;try{origin.PaneRows=new int[panes.Count];origin.PaneColumns=new int[panes.Count];for(var i=1;i<=panes.Count;i++){var pane=panes[i];try{origin.PaneRows[i-1]=pane.ScrollRow;origin.PaneColumns[i-1]=pane.ScrollColumn;}finally{Com.Release(pane);}}}finally{Com.Release(panes);}
                 return origin;
-            }finally{Com.Release(window);}
+            }
+            catch { origin.Dispose(); throw; }
+            finally { Com.Release(window); }
         }
-        public bool Navigate(RangeRef reference, bool centerVertically = false)
+        internal void UpdateOrigin(ViewOrigin origin)
         {
+            if (origin.ActiveAnchor == null || origin.SelectionAnchor == null) return;
+            var cell = Ref(origin.ActiveAnchor).First;
+            var ranges = new List<RangeRef>();
+            var areas = origin.SelectionAnchor.Areas;
+            try
+            {
+                int count = areas.Count;
+                if (count == 1) ranges.Add(Bounds(origin.SelectionAnchor, cell.Book, cell.Sheet));
+                else for (int i = 1; i <= count; i++)
+                {
+                    var area = areas[i];
+                    try { ranges.Add(Bounds(area, cell.Book, cell.Sheet)); }
+                    finally { Com.Release(area); }
+                }
+            }
+            finally { Com.Release(areas); }
+            if (ranges.Count == 0) return;
+            origin.Cell = cell;
+            origin.Ranges = ranges;
+        }
+        public bool IsOriginSheet(ViewOrigin origin)
+        {
+            AssertThread();
+            try
+            {
+                var first = origin.ActiveAnchor == null ? origin.Cell.AsRange() : Ref(origin.ActiveAnchor);
+                var current = ActiveCell();
+                return first.SameSheet(current.Book, current.Sheet);
+            }
+            catch (COMException) { return false; }
+            catch (InvalidOperationException) { return false; }
+        }
+        public bool Navigate(RangeRef reference, bool centerVertically = false) => Navigate(new[] { reference }, centerVertically);
+        public bool Navigate(IReadOnlyList<RangeRef> references, bool centerVertically = false)
+        {
+            if (references.Count == 0) return false;
+            var reference = references[0];
             AssertThread(); var sheet = Sheet(reference.Book, reference.Sheet);
             try
             {
@@ -114,10 +203,80 @@ namespace FormulaExplorer.AddIn
                 { var book = (Excel.Workbook)sheet.Parent; try { if (!StringComparer.OrdinalIgnoreCase.Equals(active.Book, reference.Book)) book.Activate(); } finally { Com.Release(book); } sheet.Activate(); }
                 // Scroll=false lets Excel reveal an offscreen target minimally. Never align
                 // an already-visible cell with the top-left corner of the grid.
-                var range = sheet.Range[reference.Address]; try { App.Goto(range, false); if(centerVertically)CenterVertically(sheet,range); } finally { Com.Release(range); }
+                var range = NavigationRange(sheet, references);
+                try
+                {
+                    App.Goto(range, false);
+                    if (centerVertically)
+                    {
+                        var first = references.Count == 1 ? range : sheet.Range[reference.Address];
+                        try { CenterVertically(sheet, first); }
+                        finally { if (references.Count != 1) Com.Release(first); }
+                    }
+                }
+                finally { Com.Release(range); }
                 return true;
             }
             finally { Com.Release(sheet); }
+        }
+        private Excel.Range BatchRange(Excel.Worksheet sheet, string addresses)
+        {
+            try { return sheet.Range[addresses]; }
+            catch (COMException) when (addresses.Contains(","))
+            {
+                var separator = Convert.ToString(App.International[Excel.XlApplicationInternational.xlListSeparator]);
+                if (string.IsNullOrEmpty(separator) || separator == ",") throw;
+                return sheet.Range[addresses.Replace(",", separator)];
+            }
+        }
+        private Excel.Range NavigationRange(Excel.Worksheet sheet, IReadOnlyList<RangeRef> references)
+        {
+            var first = references[0];
+            if (references.Count == 1) return sheet.Range[first.Address];
+            // Small unions are common for arithmetic operands. App.Union does
+            // not depend on Excel's regional list separator.
+            if (references.Count == 2 && references[1].SameSheet(first.Book, first.Sheet))
+            {
+                var a = sheet.Range[first.Address];
+                try
+                {
+                    var b = sheet.Range[references[1].Address];
+                    try { return App.Union(a, b); }
+                    finally { Com.Release(b); }
+                }
+                finally { Com.Release(a); }
+            }
+            // Worksheet.Range limits each address string to 255 characters.
+            // Combine short batches pairwise to avoid a growing Union on every cell.
+            var parts = new List<Excel.Range>();
+            try
+            {
+                string batch = "";
+                foreach (var target in references)
+                {
+                    if (!target.SameSheet(first.Book, first.Sheet)) continue;
+                    string address = target.Address;
+                    if (batch.Length + 1 + address.Length > 250)
+                    { parts.Add(BatchRange(sheet, batch)); batch = ""; }
+                    batch = batch.Length == 0 ? address : batch + "," + address;
+                }
+                parts.Add(BatchRange(sheet, batch));
+                while (parts.Count > 1)
+                {
+                    var merged = new List<Excel.Range>();
+                    try
+                    {
+                        int i = 0;
+                        for (; i + 1 < parts.Count; i += 2) merged.Add(App.Union(parts[i], parts[i + 1]));
+                        if (i < parts.Count) { merged.Add(parts[i]); parts.RemoveAt(i); }
+                    }
+                    catch { foreach (var item in merged) Com.Release(item); throw; }
+                    foreach (var part in parts) Com.Release(part);
+                    parts = merged;
+                }
+                var result = parts[0]; parts.Clear(); return result;
+            }
+            finally { foreach (var part in parts) Com.Release(part); }
         }
         private void CenterVertically(Excel.Worksheet sheet, Excel.Range target)
         {
@@ -144,11 +303,19 @@ namespace FormulaExplorer.AddIn
         }
         public void Restore(ViewOrigin origin)
         {
+            AssertThread();
             try
             {
                 var windows = App.Windows; try { for (var i = 1; i <= windows.Count; i++) { var w = windows[i]; try { if (w.Hwnd == origin.WindowHwnd) { w.Activate(); break; } } finally { Com.Release(w); } } } finally { Com.Release(windows); }
-                if (Navigate(origin.Cell.AsRange()))
+                var selection = origin.SelectionAnchor;
+                var activeCell = origin.ActiveAnchor;
+                if (selection != null && activeCell != null)
                 {
+                    var sheet = selection.Worksheet;
+                    try { if (sheet.Visible != Excel.XlSheetVisibility.xlSheetVisible) return; }
+                    finally { Com.Release(sheet); }
+                    App.Goto(selection, false);
+                    activeCell.Activate();
                     var w=App.ActiveWindow;try
                     {
                         w.ScrollRow=origin.ScrollRow;w.ScrollColumn=origin.ScrollColumn;var panes=w.Panes;
@@ -159,7 +326,7 @@ namespace FormulaExplorer.AddIn
                                 var active=panes[origin.ActivePane];
                                 try
                                 {
-                                    active.Activate();var originalCell=Range(origin.Cell.AsRange());try{originalCell.Select();}finally{Com.Release(originalCell);}
+                                    active.Activate(); selection.Select(); activeCell.Activate();
                                     // Split panes share one horizontal and one vertical scrollbar.
                                     // Restore opposite corners while active: inactive Pane setters
                                     // can address the upper-left scrollbar in desktop Excel.

@@ -1,5 +1,7 @@
 using System;
+using System.Diagnostics;
 using System.Runtime.InteropServices;
+using System.Threading;
 using Excel=Microsoft.Office.Interop.Excel;
 
 internal static class NavigationRegression
@@ -48,6 +50,108 @@ internal static class NavigationRegression
         var restored=(string)excel.Run("FormulaExplorer_TestViewRoundTrip","D200");Check(restored=="OK","View restoration returns all split panes and selection: "+restored);
         for(var i=1;i<=3;i++){var pane=window.Panes[i];pane.Activate();var view=pane.VisibleRange;var cell=(Excel.Range)view.Cells[2,1];cell.Select();pane.Activate();var result=(string)excel.Run("FormulaExplorer_TestViewRoundTrip","D200");Check(result=="OK","Split view restoration from pane "+i+": "+result);Marshal.ReleaseComObject(cell);Marshal.ReleaseComObject(view);Marshal.ReleaseComObject(pane);}
         Marshal.ReleaseComObject(splitView);Marshal.ReleaseComObject(split);window.SplitRow=0;window.SplitColumn=0;window.Zoom=70;
+        CheckRangeNavigation(excel, sheet, window);
         ((Excel.Worksheet)book.Worksheets["Model"]).Activate();sheet.Delete();Marshal.ReleaseComObject(window);Marshal.ReleaseComObject(sheet);
+    }
+
+    private static void CheckRangeNavigation(Excel.Application app, Excel.Worksheet sheet, Excel.Window window)
+    {
+        const int pink = 0xFF99FF, blue = 0xFFCC66, baseline = 0x123456;
+        string State() => (string)app.Run("FormulaExplorer_TraceState");
+        int Color(string address) => Convert.ToInt32(sheet.Range[address].Interior.Color);
+        string Selected() => ((Excel.Range)app.Selection).Address[false, false];
+        string Active() => app.ActiveCell.Address[false, false];
+        void Wait(Func<bool> ready, string condition)
+        {
+            var watch = Stopwatch.StartNew();
+            while (watch.Elapsed.TotalSeconds < 10)
+            {
+                System.Windows.Forms.Application.DoEvents(); Thread.Sleep(35);
+                try { if (ready()) return; }
+                catch (COMException ex) when (ex.ErrorCode == unchecked((int)0x80010001) || ex.ErrorCode == unchecked((int)0x8001010A)) { }
+            }
+            throw new Exception(condition + " · " + State() + " · " + Active() + "/" + Selected() + " · " + app.Run("FormulaExplorer_TraceFocus") + " · " + app.Run("FormulaExplorer_OverlayState"));
+        }
+        void Open(bool dependents)
+        {
+            app.Run(dependents ? "FormulaExplorer_Dependents" : "FormulaExplorer_Precedents");
+            Wait(() => ((string)app.Run("FormulaExplorer_TraceFocus")).Contains("visible=True"), "range trace opens");
+        }
+        void Close(int key)
+        {
+            app.Run("FormulaExplorer_TraceKey", key);
+            Wait(() => State() == "closed", "close range trace");
+            Check(((string)app.Run("FormulaExplorer_OverlayState")).Contains("temporary=0;"), "no remaining temporary fills");
+        }
+        window.ScrollRow = 1; window.ScrollColumn = 1;
+        sheet.Range["A5:E6"].Interior.Color = baseline;
+        sheet.Range["F5:H6"].Value2 = new object[,] { { 1d, 2d, 3d }, { 4d, 5d, 6d } };
+        sheet.Range["A5"].Formula = "=F5"; sheet.Range["B6"].Formula = "=F6";
+        sheet.Range["D5"].Formula = "=H5"; sheet.Range["E6"].Formula = "=H6";
+        sheet.Range["A9"].Formula = "=B6"; sheet.Range["C9"].Formula = "=C6"; sheet.Range["E9"].Formula = "=E6";
+        foreach (bool dependents in new[] { false, true })
+        {
+            app.Union(sheet.Range["A5:B6"], sheet.Range["D5:E6"]).Select();
+            sheet.Range["E6"].Activate();
+            var before = Selected();
+            Check(((Excel.Range)app.Selection).Areas.Count == 2 && Active() == "E6", "selection includes two distinct areas and a non-first active cell");
+            Open(dependents);
+            Wait(() => Color("A5:B6") == pink && Color("D5:E6") == pink, "all selected cells are pink");
+            Check(Color("C5:C6") == baseline, "the gap between areas remains untouched");
+            if (dependents)
+            {
+                Wait(() => State().Contains("A9") && State().Contains("E9"), "dependents of both areas found");
+                Check(!State().Contains("C9"), "no dependent from the unselected gap");
+                app.Run("FormulaExplorer_TraceKey", 40);
+                Wait(() => Active() == "A9" && Color("A9") == blue, "navigate to a dependent");
+            }
+            else
+            {
+                Wait(() => State().Contains("F5") && State().Contains("H6"), "precedents of both areas found");
+                Check(!State().Contains("G5"), "precedents exclude the unselected gap");
+            }
+            Close(27);
+            Check(Selected() == before && Active() == "E6", "Esc restores all areas and the original active cell");
+            Check(Color("A5:E6") == baseline && Color("A9") != blue, "Esc restores all selected and inspected fills");
+        }
+
+        sheet.Range["G10"].Formula = "=F5+H5"; sheet.Range["G10"].Select();
+        Open(false); app.Run("FormulaExplorer_TraceKey", 40);
+        Wait(() => Color("F5") == blue && Color("H5") == blue, "two disjoint operands highlighted");
+        Check(((Excel.Range)app.Selection).Areas.Count == 2 && Color("G5") != blue, "multi-area destination preserves gaps");
+        Close(13);
+        Check(((Excel.Range)app.Selection).Areas.Count == 2 && Color("F5") != blue && Color("H5") != blue,
+            "Enter preserves the disjoint destination without temporary fills");
+
+        window.SplitRow = 3; window.SplitColumn = 10; window.FreezePanes = true;
+        sheet.Range["B2"].Formula = "=A1"; sheet.Range["T2"].Formula = "=A1";
+        sheet.Range["B55"].Formula = "=A1"; sheet.Range["T55"].Formula = "=A1";
+        app.Union(sheet.Range["B2"], sheet.Range["T2"], sheet.Range["B55"], sheet.Range["T55"]).Select();
+        window.ScrollRow = 54; window.ScrollColumn = 20;
+        Open(false);
+        Wait(() => Color("B2") == pink && Color("T2") == pink && Color("B55") == pink && Color("T55") == pink,
+            "all four frozen panes receive the source fill");
+        Close(27);
+        Check(Color("B2") != pink && Color("T2") != pink && Color("B55") != pink && Color("T55") != pink,
+            "temporary fills removed from all four panes");
+        window.FreezePanes = false; window.SplitRow = 0; window.SplitColumn = 0;
+        window.ScrollRow = 1; window.ScrollColumn = 1;
+
+        // The native ranges must follow structural edits even if no repaint runs
+        // between the edit and closure. An address-based backup would miss B13.
+        sheet.Range["B12"].Formula = "=A1"; sheet.Range["B12"].Interior.Color = baseline;
+        sheet.Range["B12"].Select(); Open(false);
+        Wait(() => Color("B12") == pink, "trace before row insertion");
+        sheet.Range["11:11"].EntireRow.Insert();
+        sheet.Name = "NavigationRenamed";
+        Close(27);
+        Check(Active() == "B13" && Color("B13") == baseline && Color("B12") != pink,
+            "Esc follows an inserted row and renamed sheet without a stranded fill");
+        Open(false);
+        Wait(() => Color("B13") == pink, "trace before row deletion");
+        sheet.Range["11:11"].EntireRow.Delete();
+        Close(27);
+        Check(Active() == "B12" && Color("B12") == baseline && Color("B13") != pink,
+            "Esc follows the inspected cell after deleting a preceding row");
     }
 }

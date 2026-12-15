@@ -9,7 +9,7 @@
       <RegistryValue Name="Class" Type="string" Value="FormulaExplorer.Loader.ExcelLoader" />
       <RegistryValue Name="RuntimeVersion" Type="string" Value="v4.0.30319" />
       <RegistryValue Name="CodeBase" Type="string" Value="file:///[#LoaderFile]" />
-      <RegistryKey Key="1.0.0.0">
+      <RegistryKey Key="$(var.LoaderVersion)">
         <RegistryValue Name="Assembly" Type="string" Value="$(var.AssemblyName)" />
         <RegistryValue Name="Class" Type="string" Value="FormulaExplorer.Loader.ExcelLoader" />
         <RegistryValue Name="RuntimeVersion" Type="string" Value="v4.0.30319" />

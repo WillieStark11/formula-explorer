@@ -13,9 +13,20 @@ namespace FormulaExplorer.AddIn
 {
     internal sealed class DependentPage
     {
-        public List<CellRef> Cells = new List<CellRef>();
-        public bool Complete;
-        public int Version;
+        public readonly List<CellRef> Cells;
+        public readonly IReadOnlyDictionary<CellRef, string> Templates;
+        public readonly IReadOnlyList<string> Warnings;
+        public readonly long WarningCount;
+        public bool Complete => WarningCount == 0;
+        public readonly int Version;
+        public DependentPage(DependencyMatches result, int version, int offset = 0, int count = int.MaxValue)
+        {
+            Cells = offset == 0 && count >= result.Cells.Count ? result.Cells : result.Cells.Skip(offset).Take(count).ToList();
+            Templates = result.Templates;
+            Warnings = result.Warnings;
+            WarningCount = result.WarningCount;
+            Version = version;
+        }
     }
     internal sealed class IndexCoordinator : IDisposable
     {
@@ -38,7 +49,8 @@ namespace FormulaExplorer.AddIn
         private bool _targetMode;
         private int _targetRunning;
         private int _metadataVersion = -1;
-        private readonly Dictionary<RangeRef, Task<TargetedDependents.Result>> _queries = new Dictionary<RangeRef, Task<TargetedDependents.Result>>();
+        private readonly Dictionary<DependencyTargets, Task<DependencyMatches>> _queries = new Dictionary<DependencyTargets, Task<DependencyMatches>>();
+        private long? _queryWarnings;
         public DependencyIndex Index { get; }
         public MetadataResolver Resolver { get; private set; }
         public List<BookMetadata> Books { get; private set; } = new List<BookMetadata>();
@@ -56,13 +68,18 @@ namespace FormulaExplorer.AddIn
         public void Invalidate(RangeRef? changed = null)
         {
             if (_disposed || !_requested) return; _generation++; _notBefore = DateTime.UtcNow.AddMilliseconds(700);
-            _queries.Clear();
+            _queries.Clear(); _queryWarnings = null;
             if (changed == null || State == AnalysisState.Indexing || _blocks.Count > 0 || _sheets.Count > 0 || _scanRanges.Count > 0 || _cursor != null) { _rebuild = true; _dirty.Clear(); } else _dirty.Add(changed);
             State = _paused ? AnalysisState.Paused : AnalysisState.Stale; Changed?.Invoke();
         }
         public bool Requested => _requested;
         public int Version => _generation;
-        public string SearchStatus => !_requested ? "Готов к поиску" : State == AnalysisState.Ready ? "Поиск завершён" : State == AnalysisState.Partial ? "Поиск завершён частично · " + _problems.ToString("N0") + " ограничений" : State == AnalysisState.Paused ? "Поиск приостановлен · Ещё → Продолжить поиск" : "Поиск зависимых… · проверено " + _processed.ToString("N0") + " формул";
+        public string SearchStatus => !_requested ? "Готов к поиску" :
+            State == AnalysisState.Ready || State == AnalysisState.Partial && _queryWarnings == 0 ? "Поиск завершён" :
+            State == AnalysisState.Partial ? "Поиск завершён частично · ограничений " + (_queryWarnings ?? _problems).ToString("N0") :
+            State == AnalysisState.Paused ? "Поиск приостановлен · Ещё → Продолжить поиск" :
+            State == AnalysisState.Stale && _targetMode ? "Данные изменились · Ещё → Обновить дерево" :
+            "Поиск зависимых… · проверено " + _processed.ToString("N0") + " формул";
         public void EnsureStarted() { if (!_requested) Refresh(); }
         public void Resume()
         {
@@ -76,8 +93,11 @@ namespace FormulaExplorer.AddIn
         public void UseMetadata(List<BookMetadata> books)
         { if (!_requested) { Books = books; Resolver = new MetadataResolver(books, _parser); _metadataVersion = _generation; } }
         public bool IsSearchCurrent(int version) => version == _generation && SearchFinished;
-        public async Task<DependentPage> FindDependents(RangeRef target, int offset, int count, CancellationToken cancellation)
+        public Task<DependentPage> FindDependents(RangeRef target, int offset, int count, CancellationToken cancellation) =>
+            FindDependents(new[] { target }, offset, count, cancellation);
+        public async Task<DependentPage> FindDependents(IReadOnlyList<RangeRef> targets, int offset, int count, CancellationToken cancellation)
         {
+            var target = new DependencyTargets(targets);
             if (!_requested || _targetMode) return await FindTargeted(target, offset, count, cancellation);
             using (var linked = CancellationTokenSource.CreateLinkedTokenSource(cancellation, _lifetime.Token))
             {
@@ -86,15 +106,19 @@ namespace FormulaExplorer.AddIn
                 {
                     await WaitForSearch(token); token.ThrowIfCancellationRequested();
                     var version = _generation;
-                    var cells = await Task.Run(() => Index.Dependents(target, offset, count), token);
+                    var includeProblems = _problems > 0;
+                    var result = await Task.Run(() => Index.Query(target, offset, count, includeProblems), token);
                     token.ThrowIfCancellationRequested();
                     // An edit or explicit refresh can race the worker query. Never label an old page complete.
                     if (version != _generation || !SearchFinished) continue;
-                    return new DependentPage { Cells = cells, Complete = State == AnalysisState.Ready, Version = version };
+                    if (_failure != null) result.Warn("Ошибка индекса", _failure);
+                    _queryWarnings = result.WarningCount;
+                    Changed?.Invoke();
+                    return new DependentPage(result, version);
                 }
             }
         }
-        private async Task<DependentPage> FindTargeted(RangeRef target, int offset, int count, CancellationToken cancellation)
+        private async Task<DependentPage> FindTargeted(DependencyTargets target, int offset, int count, CancellationToken cancellation)
         {
             using (var linked = CancellationTokenSource.CreateLinkedTokenSource(cancellation, _lifetime.Token))
             {
@@ -103,22 +127,23 @@ namespace FormulaExplorer.AddIn
                 {
                     token.ThrowIfCancellationRequested();
                     if (!_requested) { _requested = true; _targetMode = true; _paused = false; }
-                    if (!_targetMode) return await FindDependents(target, offset, count, token);
+                    if (!_targetMode) return await FindDependents(target.Areas, offset, count, token);
                     var version = _generation;
                     try
                     {
-                        if (!_queries.TryGetValue(target, out var search))
+                        if (!_queries.TryGetValue(target, out var search) || search.IsCanceled || search.IsFaulted)
                         {
                             if (_queries.Count >= 16) _queries.Clear();
                             search = Search(); _queries[target] = search;
                         }
                         var found = await search;
                         await Checkpoint();
-                        _processed = found.Scanned; _problems = found.Problems;
-                        State = found.Problems == 0 ? AnalysisState.Ready : AnalysisState.Partial; Changed?.Invoke();
+                        _processed = found.Scanned; _problems = found.WarningCount;
+                        _queryWarnings = found.WarningCount;
+                        State = found.WarningCount == 0 ? AnalysisState.Ready : AnalysisState.Partial; Changed?.Invoke();
                         // Large result sets are not retained across queries; paging can rescan.
                         if (found.Cells.Count > 10000) _queries.Remove(target);
-                        return new DependentPage { Cells = found.Cells.Skip(offset).Take(count).ToList(), Complete = found.Problems == 0, Version = version };
+                        return new DependentPage(found, version, offset, count);
                     }
                     catch (OperationCanceledException) when (!token.IsCancellationRequested && version != _generation) { }
 
@@ -129,7 +154,7 @@ namespace FormulaExplorer.AddIn
                         while (_paused || !_excel.Ready)
                         { await Task.Delay(20, token); if (version != _generation || !_requested || !_targetMode) throw new OperationCanceledException(); }
                     }
-                    async Task<TargetedDependents.Result> Search()
+                    async Task<DependencyMatches> Search()
                     {
                         _targetRunning++; State = AnalysisState.Indexing; _processed = _problems = 0;
                         try
@@ -163,7 +188,7 @@ namespace FormulaExplorer.AddIn
         public void Forget()
         {
             _requested = false; _generation++; _forgetPending = true; _rebuild = true;
-            _targetMode = false; _queries.Clear();
+            _targetMode = false; _queries.Clear(); _queryWarnings = null;
             _cursor?.Dispose(); _cursor = null; _blocks.Clear(); _scanRanges.Clear(); _sheets.Clear(); _dirty.Clear();
             Books = new List<BookMetadata>(); Resolver = new MetadataResolver(Books, _parser); _evaluation.SetResolver(Resolver);
             HasDynamicReferences = false; _failure = null; _processed = _problems = 0; State = AnalysisState.Stale;
@@ -229,7 +254,7 @@ namespace FormulaExplorer.AddIn
                         foreach (var dynamic in formula.Dynamic)
                         {
                             IsResolvingRuntime = true;
-                            try { var r = _evaluation.Evaluate(dynamic, formula.Source.Cell, false); if (r.Ranges.Count > 0) { formula.References.AddRange(r.Ranges); if (r.Problem == null && formula.Problem != null && formula.Problem.StartsWith("Вычисляемое имя", StringComparison.Ordinal)) formula.Problem = null; } else formula.Problem = r.Problem ?? "Не удалось разрешить вычисляемую ссылку"; }
+                            try { TargetedDependents.ResolveDynamic(formula, dynamic, _evaluation); }
                             finally { IsResolvingRuntime = false; }
                         }
                         if (clock.ElapsedMilliseconds > 15) { await Dispatcher.Yield(DispatcherPriority.Background); clock.Restart(); if (generation != _generation) return; }

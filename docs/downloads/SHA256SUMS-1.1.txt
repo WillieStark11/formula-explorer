@@ -1,0 +1,5 @@
+0f863f22783b4c714378093cc088e36667bf493da54fc6f9126552299cb2fb33  FormulaExplorer-1.1-Setup.exe
+24ba6453a9d61f2ccbe14f4c693063c1467327609be829eae52b5a85171800ac  FormulaExplorer-1.1-Enterprise.msi
+48cb1688dc7d30f362925fe3fb8209d349a5686f2f288ec18fd69bc57e43c917  FormulaExplorer-1.1-Enterprise-x86.msi
+d6a9d488d457303facd415210e1e6af82377099148709be37329eb2acf6e0649  FormulaExplorer-1.1-Uninstall.exe
+77bc3811402f8ff6c2c821c2ab9e909c682553391c125f64f3a2f1b34f8136ce  FormulaExplorer-1.1-source.zip

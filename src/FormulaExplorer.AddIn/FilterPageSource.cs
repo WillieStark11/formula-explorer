@@ -20,8 +20,21 @@ namespace FormulaExplorer.AddIn
         private readonly ExcelGateway _excel;
         private readonly List<Tuple<RangeRef, object?>> _filters;
         private readonly RangeRef _output;
-        public FilterPageSource(ExcelGateway excel, List<Tuple<RangeRef, object?>> filters, RangeRef output)
-        { _excel = excel; _filters = filters; _output = output; }
+        private readonly bool _numericOnly;
+        public FilterPageSource(ExcelGateway excel, List<Tuple<RangeRef, object?>> filters, RangeRef output, bool numericOnly = false)
+        { _excel = excel; _filters = filters; _output = output; _numericOnly = numericOnly; }
+
+        internal static void ApplyNumericFilter(bool[] mask, object? values, int width)
+        {
+            // SUMIF(S) / AVERAGEIF(S) ignore blank and text output cells.
+            // Zero contributes, and an error in a matching cell propagates.
+            for (var i = 0; i < mask.Length; i++)
+            {
+                if (!mask[i]) continue;
+                var value = ExcelGateway.At(values, i / width, i % width);
+                mask[i] = value is double || ExcelValue.IsError(value);
+            }
+        }
 
         public async Task<FilterPage> Read(long offset)
         {
@@ -32,11 +45,18 @@ namespace FormulaExplorer.AddIn
                 var cols = Math.Min(2048, width - col); var rows = col == 0 && cols == width ? Math.Min(2048 / width, _output.R2 - _output.R1 + 1 - row) : 1;
                 var count = (int)Math.Min((long)rows * cols, end - offset); if (count < rows * cols) { rows = 1; cols = count = Math.Min(cols, count); }
                 var mask = new bool[count]; for (var i = 0; i < count; i++) mask[i] = true;
+                object? outputValues = null;
                 foreach (var filter in _filters)
                 {
                     var r = filter.Item1; var block = new RangeRef(r.Book, r.Sheet, r.R1 + row, r.C1 + col, r.R1 + row + rows - 1, r.C1 + col + cols - 1);
                     var values = _excel.Value(block);
+                    if (_numericOnly && r.Equals(_output)) outputValues = values;
                     for (var i = 0; i < count; i++) if (mask[i]) mask[i] = CriteriaMatcher.Matches(ExcelGateway.At(values, i / cols, i % cols), filter.Item2);
+                }
+                if (_numericOnly && Array.IndexOf(mask, true) >= 0)
+                {
+                    var block = new RangeRef(_output.Book, _output.Sheet, _output.R1 + row, _output.C1 + col, _output.R1 + row + rows - 1, _output.C1 + col + cols - 1);
+                    ApplyNumericFilter(mask, outputValues ?? _excel.Value(block), cols);
                 }
                 for (var i = 0; i < count; i++)
                 {

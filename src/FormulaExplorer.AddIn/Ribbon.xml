@@ -31,6 +31,7 @@
         <menuSeparator id="MemorySeparator" />
         <button id="ClearMemory" label="Очистить память" imageMso="Clear" onAction="OnCommand" getScreentip="GetTip" getSupertip="GetDescription" />
       </menu>
+      <labelControl id="InstalledVersion" getLabel="GetVersion" />
     </group>
   </tab></tabs></ribbon>
 </customUI>

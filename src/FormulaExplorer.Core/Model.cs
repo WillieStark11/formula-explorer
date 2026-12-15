@@ -70,7 +70,8 @@ namespace FormulaExplorer.Core
         public int StructureFlags { get; set; }
         public bool IsExternal => Book != null;
         public IEnumerable<Expr> Walk() { yield return this; foreach (var c in Children) foreach (var n in c.Walk()) yield return n; }
-        public bool HasDynamicReferences => Walk().Any(x => x.Kind == ExprKind.Function && (x.Name == "INDIRECT" || x.Name == "OFFSET") || x.Kind == ExprKind.Unary && x.Name == "SpillRange");
+        public bool HasDynamicReferences => Walk().Any(x => x.Kind == ExprKind.Function && (x.Name == "INDIRECT" || x.Name == "OFFSET")
+            || x.Kind == ExprKind.Unary && x.Name == "SpillRange" || x.Kind == ExprKind.Binary && x.Name == "Range");
     }
     public sealed class ParseResult
     {
@@ -93,11 +94,19 @@ namespace FormulaExplorer.Core
         public List<RangeRef> References { get; } = new List<RangeRef>();
         public List<Expr> Dynamic { get; } = new List<Expr>();
         public string? Problem { get; set; }
+        public bool MayHideReferences { get; private set; }
+        public void Report(string message, bool mayHideReferences)
+        {
+            if (Problem == null || mayHideReferences && !MayHideReferences) Problem = message;
+            MayHideReferences |= mayHideReferences;
+        }
     }
     public sealed class Resolution
     {
         public List<RangeRef> Ranges { get; } = new List<RangeRef>();
         public string? Problem { get; set; }
+        public bool NeedsEvaluation { get; set; }
+        public bool MayHideReferences { get; set; }
     }
     public static class DisplayValue
     {

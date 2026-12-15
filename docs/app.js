@@ -45,14 +45,14 @@ function renderTree() {
   tree.replaceChildren();
   highlight(null);
   if (currentMode === 'trace') {
-    row('D5 − D6', '96 000', 'D7', { expandable: true });
+    row('D5 − D6', '96 000,00', 'D7', { expandable: true });
     if (expanded) {
-      row('Выручка', '320 000', 'D5', { child: true, cell: 'cell-d5' });
-      row('−D6 · Расходы', '−224 000', 'D6', { child: true, cell: 'cell-d6' });
+      row('Выручка', '320 000,00', 'D5', { child: true, cell: 'cell-d5' });
+      row('−D6 · Расходы', '(224 000,00)', 'D6', { child: true, cell: 'cell-d6' });
     }
   } else {
-    row('Операционная прибыль', '96 000', 'D7', { expandable: true });
-    if (expanded) row('Рентабельность · =D7/D5', '30,0%', 'D8', { child: true, cell: 'cell-d8' });
+    row('Операционная прибыль', '96 000,00', 'D7', { expandable: true });
+    if (expanded) row('Рентабельность · =D7/D5', '30,00%', 'D8', { child: true, cell: 'cell-d8' });
   }
   document.getElementById('trace-footer').textContent = 'Выберите строку, чтобы подсветить ячейку';
 }

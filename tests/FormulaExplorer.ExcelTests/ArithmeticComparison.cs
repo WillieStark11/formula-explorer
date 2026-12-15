@@ -82,14 +82,14 @@ internal static class ArithmeticComparison
             {
                 if (!RowsMatch(tree, 1, expected.Split('|')) || tree.Contains(";2:") || location.Length > 0 && !tree.EndsWith(":" + location))
                     throw new Exception("Unexpected initial tree: " + tree);
-                if (address == "F9" && !tree.Contains(";1:-B4:-30:B4")) throw new Exception("Wrong subtraction sign: " + tree);
-                if (address == "D14" && !tree.Contains(";1:C14+B14:90:B14:C14")) throw new Exception(tree);
+                if (address == "F9" && !tree.Contains(";1:-B4:(30,00):B4")) throw new Exception("Wrong subtraction sign: " + tree);
+                if (address == "D14" && !tree.Contains(";1:C14+B14:90,00:B14:C14")) throw new Exception(tree);
                 if (address == "D14")
                 {
                     Wait(s => ((string)app.Run("FormulaExplorer_TraceFocus")).Contains("visible=True"));
                     Wait(s => Equals(app.Run("DepthTest_TraceView", "snapshot"), "OK"));
                 }
-                if (address == "F31" && !tree.Contains(";1:-(B4^2):-900:")) throw new Exception(tree);
+                if (address == "F31" && !tree.Contains(";1:-(B4^2):(900,00):")) throw new Exception(tree);
                 if (address == "F14")
                 {
                     int Color(string refText) => Convert.ToInt32(sheet.Range[refText].Interior.Color);

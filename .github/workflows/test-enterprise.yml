@@ -94,10 +94,13 @@ jobs:
               $end = (Get-Date).AddSeconds(100)
               do {
                 Start-Sleep -Seconds 1
-                $info = Get-ScheduledTaskInfo -TaskName $name
                 $state = (Get-ScheduledTask -TaskName $name).State
-                if ((Get-Date) -gt $end) { throw 'Deployment timed out' }
-              } until ($info.LastRunTime.Year -ge 2020 -and $state -eq 'Ready')
+                # Query the result after the state. The two snapshots are not atomic.
+                # SCHED_S_TASK_RUNNING and SCHED_S_TASK_HAS_NOT_RUN are not process exit codes.
+                $info = Get-ScheduledTaskInfo -TaskName $name
+                if ((Get-Date) -gt $end) { throw "Deployment timed out ($state, $($info.LastTaskResult))" }
+              } until ($state -eq 'Ready' -and $info.LastRunTime.Year -ge 2020 -and
+                       $info.LastTaskResult -notin @(0x41301, 0x41303))
               if ($info.LastTaskResult -ne 0) { throw "SYSTEM exit code $($info.LastTaskResult)" }
               Write-Host 'SYSTEM exit code 0'
             } finally {
